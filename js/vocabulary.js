@@ -5,12 +5,20 @@
   var core = window.VocabularyReviewCore;
   var gistSync = window.StudyGistSync;
   var KEY = 'sqnuzy-vocabulary-review-v1';
+  var BOOK_KEY = 'sqnuzy-vocabulary-active-book-v1';
   var SYNC_KEY = 'kaoyan-study-timer-sync-v1';
   var GIST_FILE = 'vocabulary-review.json';
+  var ALL_BOOK = 'all';
+  var UNFAMILIAR_BOOK = 'unfamiliar';
+  var defaultNames = { all: '全部单词', unfamiliar: '生词本' };
   var catalog = null;
-  var progress = readProgress();
-  var dailyBatch = readDailyBatch();
+  var stored = readStored();
+  var progress = stored.progress || {};
+  var dailyBatch = stored.daily_batch || null;
+  var books = core.mergeBooks({}, stored.books);
+  var bookId = readBookSelection();
   var queue = [];
+  var bookQueues = new Map();
   var day = core.reviewDay();
   var selectionReady = !(config().token && config().gistId) || !!(dailyBatch && dailyBatch.day === day);
   var rolloverTimer;
@@ -25,25 +33,60 @@
     if (text !== undefined) node.textContent = text;
     return node;
   }
-  function readProgress() {
-    try { return JSON.parse(localStorage.getItem(KEY) || '{}').progress || {}; }
+  function readStored() {
+    try { return JSON.parse(localStorage.getItem(KEY) || '{}') || {}; }
     catch (error) { return {}; }
   }
-  function readDailyBatch() {
-    try { return JSON.parse(localStorage.getItem(KEY) || '{}').daily_batch || null; }
-    catch (error) { return null; }
+  function readBookSelection() {
+    try {
+      var id = localStorage.getItem(BOOK_KEY);
+      return bookName(id) ? id : ALL_BOOK;
+    } catch (error) { return ALL_BOOK; }
   }
-  function payload() { return { version: 2, progress: progress, daily_batch: dailyBatch }; }
+  function bookName(id) {
+    var book = books[id];
+    return book && book.title ? book.title.name : Object.hasOwn(defaultNames, id) ? defaultNames[id] : '';
+  }
+  function bookWords() {
+    if (bookId === ALL_BOOK) return catalog.words;
+    var members = books[bookId] && books[bookId].members;
+    return members ? catalog.words.filter(function (word) { return members[word.id] && members[word.id].included; }) : [];
+  }
+  function bookBatch() {
+    return bookId === ALL_BOOK ? dailyBatch : (books[bookId] && books[bookId].batch) || null;
+  }
+  function setBookBatch(batch) {
+    if (bookId === ALL_BOOK) dailyBatch = batch;
+    else {
+      if (!books[bookId]) books[bookId] = { title: null, members: Object.create(null), batch: null };
+      books[bookId].batch = batch;
+    }
+  }
+  function payload(reviewProgress, batch, wordBooks) {
+    var data = { version: 2, progress: reviewProgress, daily_batch: batch };
+    if (Object.keys(wordBooks).length) data.books = wordBooks;
+    return data;
+  }
+  function snapshot() { return JSON.stringify(payload(progress, dailyBatch, books)); }
+  function mergeStored() {
+    var local = readStored();
+    progress = core.mergeProgress(local.progress, progress);
+    dailyBatch = core.mergeDailyBatches(dailyBatch, local.daily_batch);
+    books = core.mergeBooks(books, local.books);
+  }
   function queueSync() {
     if (!config().token || !config().gistId) return;
     gistSync.schedule('vocabulary', function () { sync(false); });
   }
   function save() {
-    progress = core.mergeProgress(readProgress(), progress);
-    dailyBatch = core.mergeDailyBatches(dailyBatch, readDailyBatch());
-    if (catalog && selectionReady) dailyBatch = core.selectDaily(catalog.words, progress, Date.now(), dailyBatch);
-    try { localStorage.setItem(KEY, JSON.stringify(payload())); return true; }
-    catch (error) { find('feedback').textContent = '浏览器未能保存进度，请允许网站存储后重试。'; return false; }
+    mergeStored();
+    if (catalog && selectionReady) {
+      var now = Date.now();
+      dailyBatch = core.selectDaily(catalog.words, progress, now, dailyBatch);
+      if (bookId !== ALL_BOOK && bookBatch()) setBookBatch(core.selectDaily(bookWords(), progress, now, bookBatch()));
+    }
+    try { localStorage.setItem(KEY, snapshot()); return true; }
+    catch (error) { find('feedback').textContent = '浏览器未能保存，请允许网站存储后重试。'; return false; }
   }
   function config() {
     try { return JSON.parse(localStorage.getItem(SYNC_KEY) || '{}'); }
@@ -102,7 +145,7 @@
   function handleShortcut(event) {
     if (event.defaultPrevented || event.repeat || event.isComposing || event.keyCode === 229 || event.ctrlKey || event.altKey || event.metaKey || document.hidden) return;
     var target = event.target;
-    if (target && (target.isContentEditable || (target.closest && target.closest('input, textarea, select, [role="textbox"], [data-vocabulary-library]')))) return;
+    if (target && (target.isContentEditable || (target.closest && target.closest('input, textarea, select, [role="textbox"], [data-vocabulary-library], [data-vocabulary-book-controls], [data-vocabulary-book-form]')))) return;
     var key = event.key.toLowerCase();
     var ratings = { a: 'remembered', s: 'hesitant', d: 'forgotten' };
     if (key !== 'w' && !ratings[key]) return;
@@ -120,16 +163,114 @@
   function addExtra() {
     checkDay();
     if (!catalog || !selectionReady) return;
-    var today = core.plan(catalog.words, progress, Date.now(), dailyBatch);
+    mergeStored();
+    var today = core.plan(bookWords(), progress, Date.now(), bookBatch());
     var added = today.extra_candidates.slice(0, core.dailyLimit);
     if (!added.length) return;
-    dailyBatch = today.daily_batch;
-    added.forEach(function (word) { dailyBatch.carry[word.id] = day; });
+    added.forEach(function (word) { today.daily_batch.carry[word.id] = day; });
+    setBookBatch(today.daily_batch);
     var saved = save();
     render();
     if (saved) find('feedback').textContent = '已增加复习 ' + added.length + ' 个单词，跳过今天已复习和已在清单中的单词。';
     focusCurrent();
     queueSync();
+  }
+  function paintBooks() {
+    var selector = find('book');
+    var ids = [ALL_BOOK, UNFAMILIAR_BOOK].concat(Object.keys(books).filter(function (id) {
+      return id !== ALL_BOOK && id !== UNFAMILIAR_BOOK && bookName(id);
+    }));
+    selector.replaceChildren();
+    ids.forEach(function (id) {
+      var option = element('option', '', bookName(id));
+      option.value = id;
+      selector.appendChild(option);
+    });
+    selector.value = bookId;
+    selector.disabled = !catalog;
+    find('book-new').disabled = !catalog;
+    find('book-rename').disabled = !catalog;
+    find('browse-scope').hidden = bookId === ALL_BOOK;
+    var browse = find('browse');
+    var label = bookId === ALL_BOOK ? '全部单词' : '词书单词';
+    browse.textContent = find('library').hidden ? label : '收起' + label;
+  }
+  function switchBook(id) {
+    if (id === bookId || !bookName(id)) return;
+    bookQueues.set(bookId, queue);
+    bookId = id;
+    queue = bookQueues.get(id) || [];
+    find('search').value = '';
+    find('browse-all').checked = false;
+    find('book-form').hidden = true;
+    find('feedback').textContent = '';
+    try { localStorage.setItem(BOOK_KEY, bookId); }
+    catch (error) { find('feedback').textContent = '浏览器未能保存所选词书。'; }
+    render();
+  }
+  function editBook(create) {
+    var form = find('book-form');
+    var input = find('book-name');
+    form.dataset.mode = create ? 'new' : 'rename';
+    find('book-name-label').textContent = create ? '新词书名称' : '词书新名称';
+    input.value = create ? '' : bookName(bookId);
+    form.hidden = false;
+    input.focus();
+  }
+  function saveBookName(event) {
+    event.preventDefault();
+    var form = find('book-form');
+    var name = find('book-name').value.trim();
+    if (!name || name.length > 40) {
+      find('feedback').textContent = '请输入 1 至 40 字的词书名称。';
+      return;
+    }
+    mergeStored();
+    var create = form.dataset.mode === 'new';
+    var id = create ? 'book-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2) : bookId;
+    var oldTitle = books[id] && books[id].title;
+    var previous = books;
+    books = core.mergeBooks(books, { [id]: { title: { name: name, updated_at: Math.max(Date.now(), oldTitle ? oldTitle.updated_at + 1 : 0) } } });
+    if (!save()) { books = previous; return; }
+    form.hidden = true;
+    if (create) switchBook(id);
+    else render(true);
+    find('book').focus();
+    find('feedback').textContent = (create ? '已新建词书“' : '词书已更名为“') + name + '”。';
+    queueSync();
+  }
+  function membershipActions(parent, word, inLibrary) {
+    var actions = element('div', 'vocabulary-membership-actions');
+    var ids = [UNFAMILIAR_BOOK];
+    if (bookId !== ALL_BOOK && bookId !== UNFAMILIAR_BOOK) ids.push(bookId);
+    ids.forEach(function (id) {
+      var record = books[id] && books[id].members[word.id];
+      var include = !(record && record.included);
+      var name = bookName(id);
+      var button = element('button', 'study-button vocabulary-membership', include ? '加入' + name : '从' + name + '移除');
+      button.type = 'button';
+      button.dataset.bookId = id;
+      button.addEventListener('click', function () {
+        mergeStored();
+        var latest = books[id] && books[id].members[word.id];
+        var previous = books;
+        var membership = { included: include, updated_at: Math.max(Date.now(), latest ? latest.updated_at + 1 : 0) };
+        books = core.mergeBooks(books, { [id]: { members: { [word.id]: membership } } });
+        if (!save()) { books = previous; return; }
+        render(true);
+        find('feedback').textContent = word.word + (include ? ' 已加入“' : ' 已移出“') + bookName(id) + '”。';
+        var list = find(inLibrary ? 'library-list' : 'list');
+        var entry = Array.from(list.children).find(function (node) { return node.dataset.wordId === word.id; });
+        var entryActions = entry && entry.querySelector('.vocabulary-membership-actions');
+        var updated = entryActions && Array.from(entryActions.children).find(function (node) { return node.dataset.bookId === id; });
+        if (updated) updated.focus({ preventScroll: true });
+        else if (inLibrary) find('search').focus({ preventScroll: true });
+        else focusCurrent();
+        queueSync();
+      });
+      actions.appendChild(button);
+    });
+    parent.appendChild(actions);
   }
   function appendExamples(parent, word) {
     (word.examples || []).forEach(function (example) {
@@ -149,23 +290,29 @@
   function renderLibrary() {
     if (!catalog || find('library').hidden) return;
     var query = find('search').value.trim().toLowerCase();
-    var words = catalog.words.filter(function (word) {
+    var all = bookId === ALL_BOOK || find('browse-all').checked;
+    var source = all ? catalog.words : bookWords();
+    var words = source.filter(function (word) {
       return [word.word, word.meaning, word.sense].join(' ').toLowerCase().indexOf(query) !== -1;
     }).sort(function (a, b) { return a.word.localeCompare(b.word); });
-    find('library-count').textContent = '显示 ' + words.length + ' / ' + catalog.words.length + ' 个单词 · 点击展开例句';
+    find('library-title').textContent = bookName(all ? ALL_BOOK : bookId);
+    find('library-count').textContent = '显示 ' + words.length + ' / ' + source.length + ' 个单词 · 点击展开释义和例句';
     find('library-empty').hidden = words.length > 0;
-    find('library-empty').textContent = catalog.words.length ? '未找到匹配的单词。' : '词库还没有单词。';
+    find('library-empty').textContent = source.length ? '未找到匹配的单词。' : '这本词书还没有单词。';
     var list = find('library-list');
+    var openIds = new Set(Array.from(list.children).filter(function (entry) { return entry.open; }).map(function (entry) { return entry.dataset.wordId; }));
     list.replaceChildren();
     words.forEach(function (item) {
       var word = core.state(item, progress);
       var entry = element('details', 'vocabulary-library-word');
       entry.dataset.wordId = word.id;
-      var summary = element('summary');
-      summary.appendChild(element('span', 'vocabulary-library-name', word.word));
-      summary.appendChild(element('span', 'vocabulary-meaning', word.meaning || word.sense || '暂无释义'));
+      entry.open = openIds.has(word.id);
+      var summary = element('summary', 'vocabulary-library-name', word.word);
+      summary.lang = 'en';
       entry.appendChild(summary);
+      entry.appendChild(element('p', 'vocabulary-meaning', word.meaning || word.sense || '暂无释义'));
       entry.appendChild(element('p', 'vocabulary-meta', (word.last_reviewed_on ? '上次复习 ' + word.last_reviewed_on : word.first_learned_on ? '初学 ' + word.first_learned_on : '待学') + (word.next_review_on ? ' · 下次复习 ' + word.next_review_on : '')));
+      membershipActions(entry, word, true);
       appendExamples(entry, word);
       list.appendChild(entry);
     });
@@ -174,30 +321,37 @@
     var library = find('library');
     library.hidden = !library.hidden;
     find('browse').setAttribute('aria-expanded', String(!library.hidden));
-    find('browse').textContent = library.hidden ? '全部单词' : '收起全部单词';
+    paintBooks();
     if (!library.hidden) {
       renderLibrary();
       find('search').focus({ preventScroll: true });
       library.scrollIntoView({ block: 'nearest' });
     }
   }
-  function render() {
+  function render(keepAnswer) {
+    var list = find('list');
+    var oldCard = keepAnswer && list.querySelector('.vocabulary-card');
+    var openWord = oldCard && !oldCard.querySelector('.vocabulary-answer').hidden ? oldCard.dataset.wordId : null;
     find('day').textContent = day;
     find('day').dateTime = day;
     find('browse').disabled = !catalog;
     find('add-extra').disabled = true;
-    renderLibrary();
+    mergeStored();
+    paintBooks();
     if (!catalog) return;
+    var words = bookWords();
+    renderLibrary();
     if (!selectionReady) {
-      find('total').textContent = catalog.words.length;
+      list.replaceChildren();
+      find('total').textContent = words.length;
       find('empty').hidden = false;
       find('empty').textContent = '正在同步学习进度，随后安排今日选词…';
       return;
     }
-    dailyBatch = core.mergeDailyBatches(dailyBatch, readDailyBatch());
-    var today = core.plan(catalog.words, progress, Date.now(), dailyBatch);
-    if (JSON.stringify(dailyBatch) !== JSON.stringify(today.daily_batch)) {
-      dailyBatch = today.daily_batch;
+    var batch = bookBatch();
+    var today = core.plan(words, progress, Date.now(), batch);
+    if ((bookId === ALL_BOOK || words.length || batch) && JSON.stringify(batch) !== JSON.stringify(today.daily_batch)) {
+      setBookBatch(today.daily_batch);
       save();
       if (!syncing) queueSync();
     }
@@ -217,7 +371,6 @@
       if (!queued.has(word.id)) { queue.push(word.id); queued.add(word.id); }
     });
     var currentWord = due.find(function (word) { return word.id === queue[0]; });
-    var list = find('list');
     list.replaceChildren();
     if (currentWord) {
       var word = currentWord;
@@ -227,7 +380,7 @@
       var title = element('h3');
       var toggle = element('button', 'vocabulary-word-toggle', word.word);
       toggle.type = 'button';
-      toggle.setAttribute('aria-expanded', 'false');
+      toggle.setAttribute('aria-expanded', String(word.id === openWord));
       toggle.setAttribute('aria-controls', 'vocabulary-answer-' + word.id);
       toggle.setAttribute('aria-keyshortcuts', 'w');
       toggle.title = '按 W 展开或收起释义和例句';
@@ -236,9 +389,10 @@
       heading.appendChild(element('span', 'vocabulary-badge', word.same_day_retest_pending ? '当日巩固' : !word.last_reviewed_on ? '首次复习' : word.next_review_on < day ? '逾期 · ' + word.next_review_on : word.next_review_on === day ? '今日到期' : today.daily_batch.carry[word.id] === day ? '追加复习' : '今日轮换'));
       card.appendChild(heading);
       card.appendChild(element('p', 'vocabulary-meta', word.last_reviewed_on ? '上次复习 ' + word.last_reviewed_on : '初学 ' + word.first_learned_on));
+      membershipActions(card, word, false);
       var answer = element('div', 'vocabulary-answer');
       answer.id = 'vocabulary-answer-' + word.id;
-      answer.hidden = true;
+      answer.hidden = word.id !== openWord;
       toggle.addEventListener('click', function () {
         answer.hidden = !answer.hidden;
         toggle.setAttribute('aria-expanded', String(!answer.hidden));
@@ -260,7 +414,7 @@
     }
     var empty = find('empty');
     empty.hidden = due.length > 0;
-    empty.textContent = today.total === 0 ? '词库还没有单词。把学过的单词和原句发给助手录入后，这里会自动安排复习。' :
+    empty.textContent = today.total === 0 ? (bookId === ALL_BOOK ? '词库还没有单词。把学过的单词和原句发给助手录入后，这里会自动安排复习。' : '这本词书还没有单词。打开“词书单词”，勾选“显示全部单词”即可添加。') :
       (today.completed ? '今天的选词和到期任务已复习完。' : '今天没有待复习单词。') + (today.extra_candidates.length ? '可点击“增加复习100个单词”继续。' : '') + (today.next ? '下次更新：' + today.next + ' 05:00。' : '');
   }
   async function refresh(force) {
@@ -310,6 +464,7 @@
       var file = gist.files && gist.files[GIST_FILE];
       var remote = {};
       var remoteBatch = null;
+      var remoteBooks = {};
       if (file) {
         var content = file.content;
         if (file.truncated) {
@@ -323,16 +478,18 @@
         remote = parsed && parsed.progress;
         if (!remote || typeof remote !== 'object' || Array.isArray(remote)) throw syncFailure('云端复习进度格式异常，请在“管理学习同步”中检查云端文件。');
         remoteBatch = parsed.daily_batch || null;
+        remoteBooks = core.mergeBooks({}, parsed.books);
       }
-      var before = JSON.stringify(payload());
+      var before = snapshot();
       var wasReady = selectionReady;
-      progress = core.mergeProgress(core.mergeProgress(remote, readProgress()), progress);
+      progress = core.mergeProgress(remote, progress);
       dailyBatch = core.mergeDailyBatches(dailyBatch, remoteBatch);
+      books = core.mergeBooks(books, remoteBooks);
       selectionReady = true;
       save();
-      if (!wasReady || JSON.stringify(payload()) !== before) render();
-      sent = JSON.stringify(payload());
-      if (!file || JSON.stringify({ version: 2, progress: remote, daily_batch: remoteBatch }) !== sent) {
+      if (!wasReady || snapshot() !== before) render(true);
+      sent = snapshot();
+      if (!file || JSON.stringify(payload(remote, remoteBatch, remoteBooks)) !== sent) {
         var files = {};
         files[GIST_FILE] = { content: sent };
         await syncRequest(url, { method: 'PATCH', headers: Object.assign({ 'Content-Type': 'application/json' }, headers), body: JSON.stringify({ files: files }), signal: controller.signal }, '保存云端进度');
@@ -348,7 +505,7 @@
       if (!selectionReady) { selectionReady = true; render(); }
       paintSync();
       // 同步期间刚提交的反馈要再推送，不能被旧快照覆盖。
-      if (sent && sent !== JSON.stringify(payload())) queueSync();
+      if (sent && sent !== snapshot()) queueSync();
     }
   }
   function checkDay() {
@@ -356,6 +513,7 @@
     if (current !== day) {
       day = current;
       queue = [];
+      bookQueues.clear();
       selectionReady = !(config().token && config().gistId) || !!(dailyBatch && dailyBatch.day === day);
       find('feedback').textContent = '';
       render();
@@ -372,7 +530,17 @@
     queueSync();
   }
   find('add-extra').addEventListener('click', addExtra);
+  find('book').addEventListener('change', function () { switchBook(find('book').value); });
+  find('book-new').addEventListener('click', function () { editBook(true); });
+  find('book-rename').addEventListener('click', function () { editBook(false); });
+  find('book-form').addEventListener('submit', saveBookName);
+  find('book-cancel').addEventListener('click', function () {
+    var form = find('book-form');
+    form.hidden = true;
+    find(form.dataset.mode === 'new' ? 'book-new' : 'book-rename').focus();
+  });
   find('browse').addEventListener('click', toggleLibrary);
+  find('browse-all').addEventListener('change', renderLibrary);
   find('search').addEventListener('input', renderLibrary);
   find('sync').addEventListener('click', function () { sync(true); });
   gistSync.onRetry(function () { sync(false); });
@@ -382,7 +550,7 @@
   window.addEventListener('focus', resume);
   window.addEventListener('online', resume);
   window.addEventListener('storage', function (event) {
-    if (event.key === KEY || event.key === null) { progress = core.mergeProgress(progress, readProgress()); dailyBatch = core.mergeDailyBatches(dailyBatch, readDailyBatch()); render(); }
+    if (event.key === KEY || event.key === null) render(true);
     if (event.key === SYNC_KEY || event.key === null) { paintSync(); sync(false); }
   });
   paintSync();

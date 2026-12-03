@@ -80,6 +80,39 @@
     Object.keys(carry).sort().forEach(function (id) { ordered[id] = carry[id]; });
     return { day: preferred.day, ids: preferred.ids.slice(0, DAILY_LIMIT), created_at: preferred.created_at, carry: ordered };
   }
+  function newerBookRecord(first, second) {
+    if (!first || !Number.isFinite(first.updated_at)) return second && Number.isFinite(second.updated_at) ? second : null;
+    if (!second || !Number.isFinite(second.updated_at)) return first;
+    if (first.updated_at !== second.updated_at) return first.updated_at > second.updated_at ? first : second;
+    // 同一毫秒在不同设备修改时也能合并到相同结果，移除优先于加入。
+    return JSON.stringify(first) <= JSON.stringify(second) ? first : second;
+  }
+  function mergeBooks(first, second) {
+    var books = {};
+    first = first || {};
+    second = second || {};
+    var ids = new Set(Object.keys(first).concat(Object.keys(second)));
+    Array.from(ids).sort().forEach(function (id) {
+      if (!/^(all|unfamiliar|book-[a-z0-9-]+)$/.test(id)) return;
+      var left = first[id] || {};
+      var right = second[id] || {};
+      var leftMembers = left.members || {};
+      var rightMembers = right.members || {};
+      var members = Object.create(null);
+      var wordIds = new Set(Object.keys(leftMembers).concat(Object.keys(rightMembers)));
+      Array.from(wordIds).sort().forEach(function (wordId) {
+        var membership = newerBookRecord(leftMembers[wordId], rightMembers[wordId]);
+        if (membership && typeof membership.included === 'boolean') members[wordId] = membership;
+      });
+      var title = newerBookRecord(left.title, right.title);
+      books[id] = {
+        title: title && typeof title.name === 'string' && title.name.trim() ? title : null,
+        members: members,
+        batch: mergeDailyBatches(left.batch, right.batch)
+      };
+    });
+    return books;
+  }
   function selectDaily(words, progress, at, previous) {
     var day = reviewDay(at);
     if (previous && previous.day > day) return previous;
@@ -135,5 +168,5 @@
       extra_due: due.filter(function (word) { return !selected.has(word.id); }).length
     };
   }
-  return { intervals: INTERVALS, dailyLimit: DAILY_LIMIT, reviewDay: reviewDay, addDays: addDays, nextRollover: nextRollover, state: state, mergeProgress: mergeProgress, mergeDailyBatches: mergeDailyBatches, feedback: feedback, selectDaily: selectDaily, plan: plan };
+  return { intervals: INTERVALS, dailyLimit: DAILY_LIMIT, reviewDay: reviewDay, addDays: addDays, nextRollover: nextRollover, state: state, mergeProgress: mergeProgress, mergeDailyBatches: mergeDailyBatches, mergeBooks: mergeBooks, feedback: feedback, selectDaily: selectDaily, plan: plan };
 }));

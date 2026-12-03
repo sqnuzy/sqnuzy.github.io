@@ -32,7 +32,7 @@
   <link rel="stylesheet" href="/css/refined.css?v=20261111-1">
   <link rel="stylesheet" href="/css/navigation.css?v=20261031">
   
-  <link rel="stylesheet" href="/css/study.css?v=20261111-4">
+  <link rel="stylesheet" href="/css/study.css?v=20261203-2">
   
   <link rel="stylesheet" href="/css/reading.css?v=20261112-1">
   
@@ -120,7 +120,7 @@
     <h1>复习笔记</h1>
     <p>把知识点留下来，下次从这里继续。</p>
     <div class="study-stats" aria-label="笔记概况">
-      <span><strong>12</strong> 篇笔记</span>
+      <span><strong>0</strong> 篇笔记</span>
     </div>
   </header>
   <section class="vocabulary-review" data-vocabulary-review data-source="/study/vocabulary.json" aria-labelledby="vocabulary-title">
@@ -135,10 +135,26 @@
       <button type="button" class="study-button study-button-primary" data-vocabulary-add-extra disabled title="从今天尚未复习且未排入清单的单词中，再选最多100个">增加复习100个单词</button>
     </div>
   </header>
+  <div class="vocabulary-books" data-vocabulary-book-controls>
+    <label class="vocabulary-book-field">
+      <span>切换词书</span>
+      <select data-vocabulary-book disabled><option value="all">全部单词</option><option value="unfamiliar">生词本</option></select>
+    </label>
+    <button type="button" class="study-button" data-vocabulary-book-new disabled>新建词书</button>
+    <button type="button" class="study-button" data-vocabulary-book-rename disabled>修改书名</button>
+  </div>
+  <form class="vocabulary-books" data-vocabulary-book-form hidden>
+    <label class="vocabulary-book-field">
+      <span data-vocabulary-book-name-label>词书名称</span>
+      <input type="text" data-vocabulary-book-name required maxlength="40" autocomplete="off">
+    </label>
+    <button type="submit" class="study-button study-button-primary">保存</button>
+    <button type="button" class="study-button" data-vocabulary-book-cancel>取消</button>
+  </form>
   <div class="vocabulary-stats" aria-label="单词复习概况">
     <span>待复习 <strong data-vocabulary-due>—</strong></span>
     <span>今日完成 <strong data-vocabulary-completed>—</strong></span>
-    <span>词库 <strong data-vocabulary-total>—</strong></span>
+    <span>本词书 <strong data-vocabulary-total>—</strong></span>
     <span>今日选词 <strong data-vocabulary-selected>—</strong> / 100</span>
     <span>额外复习 <strong data-vocabulary-extra>—</strong></span>
   </div>
@@ -150,12 +166,16 @@
   <p class="vocabulary-empty" data-vocabulary-empty tabindex="-1">正在加载单词清单…</p>
   <section id="vocabulary-library" class="vocabulary-library" data-vocabulary-library aria-labelledby="vocabulary-library-title" hidden>
     <header class="vocabulary-library-header">
-      <h3 id="vocabulary-library-title">全部单词</h3>
+      <h3 id="vocabulary-library-title" data-vocabulary-library-title>全部单词</h3>
       <label class="study-search">
         <span>搜索单词或释义</span>
         <input type="search" data-vocabulary-search placeholder="输入英文或中文" autocomplete="off">
       </label>
     </header>
+    <label class="vocabulary-browse-scope" data-vocabulary-browse-scope hidden>
+      <input type="checkbox" data-vocabulary-browse-all>
+      <span>显示全部单词</span>
+    </label>
     <p class="vocabulary-meta" data-vocabulary-library-count role="status"></p>
     <div class="vocabulary-library-list" data-vocabulary-library-list></div>
     <p class="vocabulary-empty" data-vocabulary-library-empty hidden>未找到匹配的单词。</p>
@@ -173,11 +193,11 @@
       <div class="study-subject-group">
         <span class="study-group-label">科目</span>
         <div class="study-subject-options">
-          <button type="button" data-study-subject="全部" aria-pressed="true">全部 <span>12</span></button>
+          <button type="button" data-study-subject="全部" aria-pressed="true">全部 <span>0</span></button>
           
-            <button type="button" data-study-subject="英语" aria-pressed="false">英语 <span>3</span></button>
+            <button type="button" data-study-subject="英语" aria-pressed="false">英语 <span>0</span></button>
           
-            <button type="button" data-study-subject="数学" aria-pressed="false">数学 <span>5</span></button>
+            <button type="button" data-study-subject="数学" aria-pressed="false">数学 <span>0</span></button>
           
         </div>
       </div>
@@ -187,7 +207,7 @@
           
             <button type="button" data-study-subject="数据结构" aria-pressed="false">数据结构 <span>0</span></button>
           
-            <button type="button" data-study-subject="计算机组成原理" aria-pressed="false">计算机组成原理 <span>4</span></button>
+            <button type="button" data-study-subject="计算机组成原理" aria-pressed="false">计算机组成原理 <span>0</span></button>
           
             <button type="button" data-study-subject="操作系统" aria-pressed="false">操作系统 <span>0</span></button>
           
@@ -201,164 +221,8 @@
       <input type="search" data-study-search placeholder="标题、知识点或标签" autocomplete="off">
     </label>
   </div>
-  <p class="study-result-count" data-study-result-count aria-live="polite">共 12 篇笔记</p>
+  <p class="study-result-count" data-study-result-count aria-live="polite">共 0 篇笔记</p>
   <div class="study-list">
-    
-      <article class="study-card" data-study-card data-subject="数学" data-search-text="高数第2章｜数列极限 整理一元函数微分学中的常用求导公式、绝对值与乘积的最值变换，附相关函数图像与适用条件。 数学 高等数学 一元函数微分学 求导公式 最值">
-        <div class="study-card-meta">
-          <span class="study-subject-label">数学</span>
-          <time datetime="2026-11-07T07:06:16.000Z">2026-11-07</time>
-        </div>
-        <h2><a href="/study-math-sequence-limits/">高数第2章｜数列极限</a></h2>
-        <p>整理一元函数微分学中的常用求导公式、绝对值与乘积的最值变换，附相关函数图像与适用条件。</p>
-        <div class="study-tags"><span>#高等数学</span><span>#一元函数微分学</span><span>#求导公式</span><span>#最值</span></div>
-        <footer>
-          <a class="study-button study-button-primary" href="/study-math-sequence-limits/">阅读笔记 <span aria-hidden="true">→</span></a>
-        </footer>
-      </article>
-    
-      <article class="study-card" data-study-card data-subject="数学" data-search-text="高数第1章｜函数的极限与连续 整理函数基础、函数极限定义、无穷小比较、七种未定式、常用展开式与重要极限，配三角函数和反三角函数图像。 数学 高等数学 连续 函数极限 等价无穷小 洛必达法则 未定式">
-        <div class="study-card-meta">
-          <span class="study-subject-label">数学</span>
-          <time datetime="2026-11-06T12:07:06.000Z">2026-11-06</time>
-        </div>
-        <h2><a href="/study-math-function-limits-continuity/">高数第1章｜函数的极限与连续</a></h2>
-        <p>整理函数基础、函数极限定义、无穷小比较、七种未定式、常用展开式与重要极限，配三角函数和反三角函数图像。</p>
-        <div class="study-tags"><span>#高等数学</span><span>#连续</span><span>#函数极限</span><span>#等价无穷小</span><span>#洛必达法则</span><span>#未定式</span></div>
-        <footer>
-          <a class="study-button study-button-primary" href="/study-math-function-limits-continuity/">阅读笔记 <span aria-hidden="true">→</span></a>
-        </footer>
-      </article>
-    
-      <article class="study-card" data-study-card data-subject="数学" data-search-text="2026-11-07-高数第8章-一元函数积分学的概念和性质 用定义和对照表速记极限、连续、可导、四类间断点，以及不定积分与普通定积分存在的充分条件、必要条件和易错点。 数学 高等数学 易错点 不定积分 定积分 原函数 间断点">
-        <div class="study-card-meta">
-          <span class="study-subject-label">数学</span>
-          <time datetime="2026-11-02T12:27:17.000Z">2026-11-02</time>
-        </div>
-        <h2><a href="/study-math-integral-existence/">2026-11-07-高数第8章-一元函数积分学的概念和性质</a></h2>
-        <p>用定义和对照表速记极限、连续、可导、四类间断点，以及不定积分与普通定积分存在的充分条件、必要条件和易错点。</p>
-        <div class="study-tags"><span>#高等数学</span><span>#易错点</span><span>#不定积分</span><span>#定积分</span><span>#原函数</span><span>#间断点</span></div>
-        <footer>
-          <a class="study-button study-button-primary" href="/study-math-integral-existence/">阅读笔记 <span aria-hidden="true">→</span></a>
-        </footer>
-      </article>
-    
-      <article class="study-card" data-study-card data-subject="计算机组成原理" data-search-text="408计组｜Cache：映射、替换算法与写策略 整理 Cache 的局部性、命中率、地址映射、替换算法与写策略，附地址划分、访问序列和易错点，方便快速复习。 计算机组成原理 408 计算机组成原理 存储系统 Cache">
-        <div class="study-card-meta">
-          <span class="study-subject-label">408 · 计算机组成原理</span>
-          <time datetime="2026-11-01T12:49:31.000Z">2026-11-01</time>
-        </div>
-        <h2><a href="/study-408-co-cache/">408计组｜Cache：映射、替换算法与写策略</a></h2>
-        <p>整理 Cache 的局部性、命中率、地址映射、替换算法与写策略，附地址划分、访问序列和易错点，方便快速复习。</p>
-        <div class="study-tags"><span>#408</span><span>#计算机组成原理</span><span>#存储系统</span><span>#Cache</span></div>
-        <footer>
-          <a class="study-button study-button-primary" href="/study-408-co-cache/">阅读笔记 <span aria-hidden="true">→</span></a>
-        </footer>
-      </article>
-    
-      <article class="study-card" data-study-card data-subject="计算机组成原理" data-search-text="408计组｜固态硬盘SSD：结构、读写特性与磨损均衡 根据课堂截图整理SSD的闪存翻译层、芯片与块页结构、按页读写和按块擦除的特点，以及动态、静态磨损均衡。 计算机组成原理 408 计算机组成原理 固态硬盘 SSD 闪存 磨损均衡">
-        <div class="study-card-meta">
-          <span class="study-subject-label">408 · 计算机组成原理</span>
-          <time datetime="2026-11-01T10:49:26.000Z">2026-11-01</time>
-        </div>
-        <h2><a href="/study-408-co-ssd/">408计组｜固态硬盘SSD：结构、读写特性与磨损均衡</a></h2>
-        <p>根据课堂截图整理SSD的闪存翻译层、芯片与块页结构、按页读写和按块擦除的特点，以及动态、静态磨损均衡。</p>
-        <div class="study-tags"><span>#408</span><span>#计算机组成原理</span><span>#固态硬盘</span><span>#SSD</span><span>#闪存</span><span>#磨损均衡</span></div>
-        <footer>
-          <a class="study-button study-button-primary" href="/study-408-co-ssd/">阅读笔记 <span aria-hidden="true">→</span></a>
-        </footer>
-      </article>
-    
-      <article class="study-card" data-study-card data-subject="英语" data-search-text="并列句 整理多个句子的组合方法、七类逻辑关系词及 but 与 however 的句子对比。 英语 英语 并列句 逻辑关系词 连词">
-        <div class="study-card-meta">
-          <span class="study-subject-label">英语</span>
-          <time datetime="2026-11-01T08:05:23.000Z">2026-11-01</time>
-        </div>
-        <h2><a href="/english-compound-sentences/">并列句</a></h2>
-        <p>整理多个句子的组合方法、七类逻辑关系词及 but 与 however 的句子对比。</p>
-        <div class="study-tags"><span>#英语</span><span>#并列句</span><span>#逻辑关系词</span><span>#连词</span></div>
-        <footer>
-          <a class="study-button study-button-primary" href="/english-compound-sentences/">阅读笔记 <span aria-hidden="true">→</span></a>
-        </footer>
-      </article>
-    
-      <article class="study-card" data-study-card data-subject="英语" data-search-text="简单句 五种基本句型、系动词、句子成分、非谓语和情态动词用法。 英语 英语 句子结构 系动词 非谓语动词 情态动词">
-        <div class="study-card-meta">
-          <span class="study-subject-label">英语</span>
-          <time datetime="2026-11-01T07:56:49.000Z">2026-11-01</time>
-        </div>
-        <h2><a href="/english-sentence-basics/">简单句</a></h2>
-        <p>五种基本句型、系动词、句子成分、非谓语和情态动词用法。</p>
-        <div class="study-tags"><span>#英语</span><span>#句子结构</span><span>#系动词</span><span>#非谓语动词</span><span>#情态动词</span></div>
-        <footer>
-          <a class="study-button study-button-primary" href="/english-sentence-basics/">阅读笔记 <span aria-hidden="true">→</span></a>
-        </footer>
-      </article>
-    
-      <article class="study-card" data-study-card data-subject="英语" data-search-text="英语括号法 记录英语括号法中的五种句子主干、四类修饰，以及画括号和顺译的方法。 英语 英语 句子结构 翻译 括号法">
-        <div class="study-card-meta">
-          <span class="study-subject-label">英语</span>
-          <time datetime="2026-11-01T07:10:20.000Z">2026-11-01</time>
-        </div>
-        <h2><a href="/english-brackets/">英语括号法</a></h2>
-        <p>记录英语括号法中的五种句子主干、四类修饰，以及画括号和顺译的方法。</p>
-        <div class="study-tags"><span>#英语</span><span>#句子结构</span><span>#翻译</span><span>#括号法</span></div>
-        <footer>
-          <a class="study-button study-button-primary" href="/english-brackets/">阅读笔记 <span aria-hidden="true">→</span></a>
-        </footer>
-      </article>
-    
-      <article class="study-card" data-study-card data-subject="数学" data-search-text="高数｜极限、连续、可导与介值性速记 从定义区分函数值、函数极限、导数与导函数极限，用三个反例速记连续、可导和介值性的关系。 数学 高等数学 极限 连续 导数 介值性 易错点">
-        <div class="study-card-meta">
-          <span class="study-subject-label">数学</span>
-          <time datetime="2026-10-31T16:00:00.000Z">2026-11-01</time>
-        </div>
-        <h2><a href="/study-math-limits-continuity-derivatives/">高数｜极限、连续、可导与介值性速记</a></h2>
-        <p>从定义区分函数值、函数极限、导数与导函数极限，用三个反例速记连续、可导和介值性的关系。</p>
-        <div class="study-tags"><span>#高等数学</span><span>#极限</span><span>#连续</span><span>#导数</span><span>#介值性</span><span>#易错点</span></div>
-        <footer>
-          <a class="study-button study-button-primary" href="/study-math-limits-continuity-derivatives/">阅读笔记 <span aria-hidden="true">→</span></a>
-        </footer>
-      </article>
-    
-      <article class="study-card" data-study-card data-subject="数学" data-search-text="高数第6章｜中值定理、微分等式与不等式基础 从基础例题理解罗尔、拉格朗日与柯西中值定理，整理导数估计、绝对值、泰勒余项、最值与零点问题，附易错点和折叠自测。 数学 高等数学 易错点 中值定理 微分等式 微分不等式 泰勒公式">
-        <div class="study-card-meta">
-          <span class="study-subject-label">数学</span>
-          <time datetime="2026-10-31T16:00:00.000Z">2026-11-01</time>
-        </div>
-        <h2><a href="/study-math-mean-value-theorems/">高数第6章｜中值定理、微分等式与不等式基础</a></h2>
-        <p>从基础例题理解罗尔、拉格朗日与柯西中值定理，整理导数估计、绝对值、泰勒余项、最值与零点问题，附易错点和折叠自测。</p>
-        <div class="study-tags"><span>#高等数学</span><span>#易错点</span><span>#中值定理</span><span>#微分等式</span><span>#微分不等式</span><span>#泰勒公式</span></div>
-        <footer>
-          <a class="study-button study-button-primary" href="/study-math-mean-value-theorems/">阅读笔记 <span aria-hidden="true">→</span></a>
-        </footer>
-      </article>
-    
-      <article class="study-card" data-study-card data-subject="计算机组成原理" data-search-text="408计组｜RAM、MAR、MDR与地址空间 区分RAM、MAR和MDR，掌握MAR位数、编址单位、地址空间与实际内存容量之间的关系，附计算例题和折叠自测。 计算机组成原理 易错点 408 计算机组成原理 MAR 地址空间 编址单位">
-        <div class="study-card-meta">
-          <span class="study-subject-label">408 · 计算机组成原理</span>
-          <time datetime="2026-10-30T16:00:00.000Z">2026-10-31</time>
-        </div>
-        <h2><a href="/study-408-co-address-space/">408计组｜RAM、MAR、MDR与地址空间</a></h2>
-        <p>区分RAM、MAR和MDR，掌握MAR位数、编址单位、地址空间与实际内存容量之间的关系，附计算例题和折叠自测。</p>
-        <div class="study-tags"><span>#易错点</span><span>#408</span><span>#计算机组成原理</span><span>#MAR</span><span>#地址空间</span><span>#编址单位</span></div>
-        <footer>
-          <a class="study-button study-button-primary" href="/study-408-co-address-space/">阅读笔记 <span aria-hidden="true">→</span></a>
-        </footer>
-      </article>
-    
-      <article class="study-card" data-study-card data-subject="计算机组成原理" data-search-text="408计组3.3｜存储器扩展、片选与CPU连接 整理字扩展与位扩展、芯片分组、片选与区域使能、地址范围和CPU连接，详解A₀为最高位的选择题，并附折叠自测。 计算机组成原理 易错点 408 计算机组成原理 主存储器与CPU的连接 位扩展 字扩展 片选译码 地址范围">
-        <div class="study-card-meta">
-          <span class="study-subject-label">408 · 计算机组成原理</span>
-          <time datetime="2026-10-30T16:00:00.000Z">2026-10-31</time>
-        </div>
-        <h2><a href="/study-408-co-memory-cpu/">408计组3.3｜存储器扩展、片选与CPU连接</a></h2>
-        <p>整理字扩展与位扩展、芯片分组、片选与区域使能、地址范围和CPU连接，详解A₀为最高位的选择题，并附折叠自测。</p>
-        <div class="study-tags"><span>#易错点</span><span>#408</span><span>#计算机组成原理</span><span>#主存储器与CPU的连接</span><span>#位扩展</span><span>#字扩展</span><span>#片选译码</span><span>#地址范围</span></div>
-        <footer>
-          <a class="study-button study-button-primary" href="/study-408-co-memory-cpu/">阅读笔记 <span aria-hidden="true">→</span></a>
-        </footer>
-      </article>
     
   </div>
   <p class="study-empty" data-study-empty hidden>这个科目还没有笔记。</p>
@@ -379,8 +243,8 @@
   <script src="/todo/timer/review.js?v=20261101-3"></script>
   <script src="/js/study.js?v=20261031-3"></script>
   <script src="/todo/gist-sync.js?v=20261106-3"></script>
-  <script src="/js/vocabulary-core.js?v=20261111-3"></script>
-  <script src="/js/vocabulary.js?v=20261111-6"></script>
+  <script src="/js/vocabulary-core.js?v=20261203-1"></script>
+  <script src="/js/vocabulary.js?v=20261203-2"></script>
   
 </body>
 </html>

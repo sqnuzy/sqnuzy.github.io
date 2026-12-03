@@ -46,10 +46,14 @@
 .vocabulary-header h2 { margin: 8px 0; font-size: clamp(23px, 3vw, 30px); letter-spacing: -.03em; }
 .vocabulary-schedule, .vocabulary-hint, .vocabulary-meta, .vocabulary-footer, .vocabulary-translation { color: var(--ref-muted); font-size: 13px; line-height: 1.8; }
 .vocabulary-schedule { margin: 0; }
+.vocabulary-books { display: flex; flex-wrap: wrap; align-items: end; gap: 8px; margin-top: 16px; }
+.vocabulary-book-field { display: grid; gap: 6px; min-width: 0; flex: 0 1 240px; color: var(--ref-muted); font-size: 12px; }
+.vocabulary-book-field :is(input, select) { width: 100%; min-width: 0; min-height: 40px; box-sizing: border-box; padding: 8px 12px; border: 1px solid var(--ref-line); border-radius: 12px; background: var(--ref-surface); color: var(--ref-ink); font: inherit; font-size: 14px; }
+.vocabulary-book-field :is(input, select):focus-visible, .vocabulary-browse-scope input:focus-visible { outline: 2px solid var(--ref-accent); outline-offset: 2px; }
 .vocabulary-stats { display: flex; flex-wrap: wrap; gap: 12px 24px; padding: 22px 0 16px; font-size: 13px; color: var(--ref-muted); }
 .vocabulary-stats strong { padding-left: 5px; color: var(--ref-ink); font-size: 24px; font-variant-numeric: tabular-nums; }
 .vocabulary-hint { margin: 0 0 16px; }
-.vocabulary-feedback { margin: 0; color: var(--ref-ink); font-size: 13px; line-height: 1.8; }
+.vocabulary-feedback { margin: 0; color: var(--ref-ink); font-size: 13px; line-height: 1.8; overflow-wrap: anywhere; }
 .vocabulary-feedback:not(:empty) { margin: 0 0 16px; padding: 12px 16px; border-radius: 12px; background: color-mix(in srgb, var(--ref-accent) 9%, transparent); }
 .vocabulary-list { display: grid; gap: 14px; }
 .vocabulary-card { min-width: 0; padding: 20px; border: 1px solid var(--ref-line); border-radius: 16px; }
@@ -65,20 +69,22 @@
 .vocabulary-related { margin: 14px 0 0; padding-top: 12px; border-top: 1px dashed var(--ref-line); color: var(--ref-muted); font-size: 13px; line-height: 1.8; overflow-wrap: anywhere; }
 .vocabulary-ratings { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 18px; }
 .vocabulary-ratings button { flex: 1 1 70px; }
+.vocabulary-membership-actions { display: flex; flex-wrap: wrap; gap: 8px; margin: 10px 0; }
+.vocabulary-membership { max-width: 100%; overflow-wrap: anywhere; }
 .vocabulary-empty { margin: 0; padding: 28px 20px; border: 1px dashed var(--ref-line); border-radius: 14px; color: var(--ref-muted); font-size: 14px; line-height: 1.9; text-align: center; }
 .vocabulary-footer { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; margin-top: 20px; padding-top: 16px; border-top: 1px solid var(--ref-line); }
 .vocabulary-footer p { flex: 1 1 250px; margin: 0; font-size: 12px; }
 .vocabulary-sync-link { color: var(--ref-ink); font-size: 12px; text-underline-offset: 3px; }
 .vocabulary-library { margin-top: 24px; padding-top: 20px; border-top: 1px solid var(--ref-line); scroll-margin-top: 100px; }
 .vocabulary-library-header { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; }
-.vocabulary-library-header h3 { margin: 0; font-size: 20px; }
+.vocabulary-library-header h3 { min-width: 0; margin: 0; font-size: 20px; overflow-wrap: anywhere; }
+.vocabulary-browse-scope { display: flex; align-items: center; gap: 8px; width: fit-content; min-height: 40px; margin-top: 8px; font-size: 14px; cursor: pointer; }
 .vocabulary-library-list { display: grid; gap: 10px; max-height: 560px; overflow-y: auto; overscroll-behavior-y: contain; }
 .vocabulary-library-word { min-width: 0; padding: 14px 16px; border: 1px solid var(--ref-line); border-radius: 12px; }
 .vocabulary-library-word summary { cursor: pointer; overflow-wrap: anywhere; }
 .vocabulary-library-word summary:focus-visible { outline: 2px solid var(--ref-accent); outline-offset: 4px; }
-.vocabulary-library-name { margin-right: 12px; font-size: 17px; font-weight: 600; }
-.vocabulary-library-word summary .vocabulary-meaning { color: var(--ref-muted); }
-.vocabulary-library-word > .vocabulary-meta { margin-top: 14px; }
+.vocabulary-library-name { font-size: 17px; font-weight: 600; }
+.vocabulary-library-word > .vocabulary-meaning { margin: 12px 0 0; overflow-wrap: anywhere; }
 @media (max-width: 640px) {
   .vocabulary-review { padding: 20px; }
   .vocabulary-card { padding: 16px; }

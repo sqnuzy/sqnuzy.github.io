@@ -47,10 +47,13 @@
     var book = books[id];
     return book && book.title ? book.title.name : Object.hasOwn(defaultNames, id) ? defaultNames[id] : '';
   }
+  function inBook(word, id) {
+    var record = books[id] && books[id].members[word.id];
+    return record ? record.included : id === UNFAMILIAR_BOOK && word.default_unfamiliar === true;
+  }
   function bookWords() {
     if (bookId === ALL_BOOK) return catalog.words;
-    var members = books[bookId] && books[bookId].members;
-    return members ? catalog.words.filter(function (word) { return members[word.id] && members[word.id].included; }) : [];
+    return catalog.words.filter(function (word) { return inBook(word, bookId); });
   }
   function bookBatch() {
     return bookId === ALL_BOOK ? dailyBatch : (books[bookId] && books[bookId].batch) || null;
@@ -244,8 +247,7 @@
     var ids = [UNFAMILIAR_BOOK];
     if (bookId !== ALL_BOOK && bookId !== UNFAMILIAR_BOOK) ids.push(bookId);
     ids.forEach(function (id) {
-      var record = books[id] && books[id].members[word.id];
-      var include = !(record && record.included);
+      var include = !inBook(word, id);
       var name = bookName(id);
       var button = element('button', 'study-button vocabulary-membership', include ? '加入' + name : '从' + name + '移除');
       button.type = 'button';

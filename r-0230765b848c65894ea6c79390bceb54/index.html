@@ -1,0 +1,342 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex, nofollow, noarchive">
+  <meta name="referrer" content="no-referrer">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'self'; base-uri 'none'; form-action 'none'">
+  <title>资料入口</title>
+  <style>
+    :root {
+      color-scheme: light dark;
+      --background: #f4f5f2;
+      --surface: #fff;
+      --text: #192723;
+      --muted: #4f6259;
+      --accent: #17624c;
+      --border: #d3dcd6;
+      --hover: #edf4ef;
+      font: 16px/1.55 system-ui, "Microsoft YaHei", sans-serif;
+    }
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --background: #121916;
+        --surface: #1a231e;
+        --text: #edf3ef;
+        --muted: #b6c7be;
+        --accent: #9cdcc1;
+        --border: #3d5147;
+        --hover: #293b33;
+      }
+    }
+    * { box-sizing: border-box; }
+    [hidden] { display: none !important; }
+    body { margin: 0; background: var(--background); color: var(--text); }
+    main { width: min(60rem, 100% - 2rem); margin: clamp(2rem, 7vw, 5rem) auto; }
+    h1 { margin: 0; font-size: clamp(1.9rem, 6vw, 2.8rem); line-height: 1.15; }
+    p { margin: 0; }
+    #gate-status { margin-top: .8rem; color: var(--muted); }
+    .heading { display: flex; align-items: end; justify-content: space-between; gap: .6rem 1rem; flex-wrap: wrap; }
+    #file-count, .metadata { color: var(--muted); font-size: .875rem; }
+    label { display: block; width: min(100%, 26rem); margin: 1.35rem 0 .65rem; }
+    input, button { color: inherit; font: inherit; }
+    input { width: 100%; margin-top: .35rem; padding: .62rem .75rem; border-radius: .45rem; border: 1px solid var(--border); background: var(--surface); }
+    input:focus-visible, button:focus-visible, summary:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+    #transfer-status { min-height: 1.6rem; margin-bottom: .35rem; color: var(--muted); overflow-wrap: anywhere; }
+    .panel { padding: .45rem clamp(.5rem, 2vw, 1rem); border: 1px solid var(--border); border-radius: .7rem; background: var(--surface); }
+    details { border-bottom: 1px solid var(--border); }
+    details:last-child, .file:last-child { border-bottom: 0; }
+    details > :is(details, .file) { margin-inline-start: clamp(.5rem, 2.4vw, 1.1rem); }
+    summary { padding: .7rem .25rem; font-weight: 650; cursor: pointer; overflow-wrap: anywhere; }
+    summary::marker { color: var(--accent); }
+    .file { display: flex; align-items: center; justify-content: space-between; gap: .45rem 1rem; padding: .62rem .25rem; border-bottom: 1px solid var(--border); }
+    .file-name, .metadata { display: block; overflow-wrap: anywhere; }
+    .actions { display: flex; gap: .35rem; flex: none; }
+    button { min-height: 2.25rem; padding: .3rem .65rem; border: 1px solid var(--border); border-radius: .35rem; color: var(--accent); background: transparent; cursor: pointer; }
+    button:hover:enabled { background: var(--hover); }
+    button:disabled { opacity: .6; cursor: wait; }
+    #matches > p { padding: .5rem .25rem; }
+    @media (max-width: 34rem) {
+      .file { align-items: flex-start; flex-direction: column; }
+    }
+  </style>
+</head>
+<body>
+  <main>
+    <section id="gate">
+      <h1>资料入口</h1>
+      <p id="gate-status" role="status">正在打开…</p>
+      <noscript>此页面需要启用 JavaScript。</noscript>
+    </section>
+    <section id="library" hidden>
+      <div class="heading">
+        <h1>学习资料</h1>
+        <p id="file-count"></p>
+      </div>
+      <label for="file-search">
+        搜索文件
+        <input id="file-search" type="search" placeholder="输入文件名或目录名" autocomplete="off" spellcheck="false">
+      </label>
+      <p id="transfer-status" role="status"></p>
+      <div id="file-tree" class="panel"></div>
+      <div id="matches" class="panel" hidden></div>
+    </section>
+  </main>
+  <script>
+    'use strict';
+
+    const gate = document.querySelector('#gate');
+    const gateStatus = document.querySelector('#gate-status');
+    const library = document.querySelector('#library');
+    const tree = document.querySelector('#file-tree');
+    const search = document.querySelector('#file-search');
+    const matches = document.querySelector('#matches');
+    const status = document.querySelector('#transfer-status');
+    const fileButtons = new WeakMap();
+    const textEncoder = new TextEncoder();
+    const textDecoder = new TextDecoder('utf-8', { fatal: true });
+    const names = new Intl.Collator('zh-CN', { numeric: true });
+    const formats = new Map([
+      ['pdf', 'application/pdf'],
+      ['png', 'image/png'],
+      ['jpg', 'image/jpeg'],
+      ['jpeg', 'image/jpeg'],
+      ['gif', 'image/gif'],
+      ['webp', 'image/webp'],
+      ['txt', 'text/plain;charset=utf-8'],
+      ['md', 'text/plain;charset=utf-8'],
+    ]);
+    let busy = false;
+
+    function formatSize(size) {
+      if (size < 1024) return `${size} B`;
+      if (size < 1024 ** 2) return `${(size / 1024).toFixed(1)} KB`;
+      return `${(size / 1024 ** 2).toFixed(1)} MB`;
+    }
+
+    function filename(path) {
+      return path.slice(path.lastIndexOf('/') + 1);
+    }
+
+    function previewType(path) {
+      return formats.get(path.slice(path.lastIndexOf('.') + 1).toLowerCase());
+    }
+
+    async function decrypt(key, path) {
+      const response = await fetch(path, { credentials: 'omit', referrerPolicy: 'no-referrer' });
+      if (!response.ok) throw new Error();
+      const bytes = await response.arrayBuffer();
+      if (bytes.byteLength < 28) throw new Error();
+      return crypto.subtle.decrypt({
+        name: 'AES-GCM',
+        iv: new Uint8Array(bytes, 0, 12),
+        additionalData: textEncoder.encode(path),
+      }, key, new Uint8Array(bytes, 12));
+    }
+
+    function buildTree(manifest) {
+      const root = { folders: new Map(), files: [] };
+      function folderFor(path) {
+        let current = root;
+        if (!path) return current;
+        for (const part of path.split('/')) {
+          if (!current.folders.has(part)) current.folders.set(part, { folders: new Map(), files: [] });
+          current = current.folders.get(part);
+        }
+        return current;
+      }
+      for (const path of manifest.directories) folderFor(path);
+      for (const file of manifest.files) {
+        const separator = file.path.lastIndexOf('/');
+        folderFor(separator === -1 ? '' : file.path.slice(0, separator)).files.push(file);
+      }
+      return root;
+    }
+
+    function fileRow(file, showPath = false) {
+      const row = document.createElement('div');
+      row.className = 'file';
+      const info = document.createElement('div');
+      const name = document.createElement('span');
+      name.className = 'file-name';
+      name.textContent = showPath ? file.path : filename(file.path);
+      const size = document.createElement('span');
+      size.className = 'metadata';
+      size.textContent = formatSize(file.size);
+      info.append(name, size);
+
+      const actions = document.createElement('div');
+      actions.className = 'actions';
+      function addButton(action, label) {
+        const button = document.createElement('button');
+        button.type = 'button';
+        button.dataset.action = action;
+        button.textContent = label;
+        button.setAttribute('aria-label', `${label} ${filename(file.path)}`);
+        button.disabled = busy;
+        fileButtons.set(button, file);
+        actions.append(button);
+      }
+      if (previewType(file.path)) addButton('open', '打开');
+      addButton('download', '下载');
+      row.append(info, actions);
+      return row;
+    }
+
+    function renderTree(container, folder) {
+      const folders = [...folder.folders].sort(([left], [right]) => names.compare(left, right));
+      for (const [name, children] of folders) {
+        const details = document.createElement('details');
+        const summary = document.createElement('summary');
+        summary.textContent = name;
+        details.append(summary);
+        renderTree(details, children);
+        container.append(details);
+      }
+      const files = folder.files.sort((left, right) => names.compare(left.path, right.path));
+      for (const file of files) container.append(fileRow(file));
+    }
+
+    async function decryptFile(key, file, consume) {
+      const name = filename(file.path);
+      let bytesRead = 0;
+      status.textContent = `正在读取 ${name}（0%）`;
+      for (const part of file.parts) {
+        if (!/^data\/[A-Za-z0-9_-]+\.bin$/.test(part)) throw new Error();
+        const bytes = await decrypt(key, part);
+        bytesRead += bytes.byteLength;
+        if (bytesRead > file.size) throw new Error();
+        await consume(bytes);
+        status.textContent = `正在读取 ${name}（${Math.floor(bytesRead * 100 / file.size)}%）`;
+      }
+      if (bytesRead !== file.size) throw new Error();
+    }
+
+    async function toBlob(key, file, type) {
+      const parts = [];
+      await decryptFile(key, file, (bytes) => parts.push(bytes));
+      return new Blob(parts, { type });
+    }
+
+    async function download(key, file) {
+      const name = filename(file.path);
+      if (file.size >= 64 * 1024 ** 2 && typeof window.showSaveFilePicker === 'function') {
+        let handle;
+        try {
+          handle = await window.showSaveFilePicker({ suggestedName: name });
+        } catch (error) {
+          if (error.name === 'AbortError') return '';
+          if (error.name !== 'SecurityError') throw error;
+        }
+        if (handle) {
+          const output = await handle.createWritable();
+          try {
+            await decryptFile(key, file, (bytes) => output.write(bytes));
+            await output.close();
+          } catch (error) {
+            await output.abort().catch(() => {});
+            throw error;
+          }
+          return `已保存 ${name}`;
+        }
+      }
+      const url = URL.createObjectURL(await toBlob(key, file, 'application/octet-stream'));
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = name;
+      document.body.append(link);
+      link.click();
+      link.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 60_000);
+      return `已发起下载 ${name}`;
+    }
+
+    async function preview(key, file) {
+      const tab = window.open('about:blank', '_blank');
+      if (!tab) return '浏览器阻止了新标签页，可以点“下载”。';
+      tab.opener = null;
+      tab.document.title = '正在打开资料';
+      tab.document.body.textContent = '正在读取文件…';
+      try {
+        const blob = await toBlob(key, file, previewType(file.path));
+        if (tab.closed) return '';
+        const url = URL.createObjectURL(blob);
+        tab.location.replace(url);
+        const cleanup = setInterval(() => {
+          if (!tab.closed) return;
+          URL.revokeObjectURL(url);
+          clearInterval(cleanup);
+        }, 3000);
+      } catch (error) {
+        tab.close();
+        throw error;
+      }
+      return '';
+    }
+
+    function updateButtons(active) {
+      busy = active;
+      for (const button of library.querySelectorAll('button[data-action]')) button.disabled = busy;
+    }
+
+    async function unlock() {
+      const token = location.hash.slice(1);
+      if (!/^[A-Za-z0-9_-]{43}$/.test(token)) {
+        gateStatus.textContent = '请使用完整的资料链接。';
+        return;
+      }
+      if (!globalThis.crypto?.subtle) {
+        gateStatus.textContent = '请在支持加密功能的浏览器中通过 HTTPS 打开。';
+        return;
+      }
+      const rawKey = Uint8Array.from(atob(token.replaceAll('-', '+').replaceAll('_', '/') + '='), (char) => char.charCodeAt(0));
+      const key = await crypto.subtle.importKey('raw', rawKey, 'AES-GCM', false, ['decrypt']);
+      const manifest = JSON.parse(textDecoder.decode(await decrypt(key, 'manifest.bin')));
+      if (manifest.version !== 1 || !Array.isArray(manifest.files) || !Array.isArray(manifest.directories)) throw new Error();
+
+      const files = manifest.files;
+      document.querySelector('#file-count').textContent = `${files.length} 个文件`;
+      renderTree(tree, buildTree(manifest));
+      if (!tree.childElementCount) tree.textContent = '暂无文件。';
+      search.addEventListener('input', () => {
+        const query = search.value.trim().toLowerCase();
+        tree.hidden = Boolean(query);
+        matches.hidden = !query;
+        matches.replaceChildren();
+        if (!query) return;
+        const results = files.filter((file) => file.path.toLowerCase().includes(query));
+        for (const file of results) matches.append(fileRow(file, true));
+        if (!results.length) {
+          const empty = document.createElement('p');
+          empty.textContent = '没有找到匹配的文件。';
+          matches.append(empty);
+        }
+      });
+      library.addEventListener('click', async (event) => {
+        const button = event.target.closest('button[data-action]');
+        const file = fileButtons.get(button);
+        if (!file || busy) return;
+        updateButtons(true);
+        try {
+          const action = button.dataset.action === 'open' ? preview : download;
+          status.textContent = await action(key, file);
+        } catch {
+          status.textContent = `无法读取或保存 ${filename(file.path)}，请重试。`;
+        } finally {
+          updateButtons(false);
+        }
+      });
+
+      document.title = '学习资料';
+      gate.hidden = true;
+      library.hidden = false;
+    }
+
+    window.addEventListener('hashchange', () => location.reload());
+    unlock().catch(() => {
+      gateStatus.textContent = '无法打开资料，请检查链接后重试。';
+    });
+  </script>
+</body>
+</html>

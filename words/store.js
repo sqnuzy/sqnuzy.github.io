@@ -56,7 +56,7 @@
   }
   // Only store an optional passphrase-protected credential, never its unlock key.
   async function vault(pass, token) {
-    if (pass.length<10) throw Error('请输入至少 10 位的设备解锁口令');
+    if (pass.length<8) throw Error('请输入至少 8 位的设备解锁口令');
     const enc=new TextEncoder(), subtle=crypto.subtle;
     const box=token?{salt:crypto.getRandomValues(new Uint8Array(16)),iv:crypto.getRandomValues(new Uint8Array(12))}:await setting('vault');
     if (!box) throw Error('此设备尚未保存凭据');

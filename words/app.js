@@ -239,7 +239,7 @@
       `<form id="connect" autocomplete="off">
       ${savedKey?'<p>使用这台设备的口令解锁，或下方移除凭据后重新连接。</p>':
         '<p>仅在自己的设备上连接。为这个私有仓库创建短期细粒度令牌，只勾选该仓库，授予 Contents 读写权限。</p><a href="https://github.com/settings/personal-access-tokens/new" target="_blank" rel="noopener noreferrer" class="minor">在 GitHub 创建令牌 ↗</a><label>访问令牌<input type="password" id="pat" required autocomplete="new-password" placeholder="仅用于直连 GitHub"></label><label class="inline"><input type="checkbox" id="remember"> 使用独立口令加密保存在本机</label>'}
-      <label id="unlock-label" ${savedKey?'':'hidden'}>设备解锁口令<input type="password" autocomplete="new-password" id="unlock" minlength="10" placeholder="至少 10 位，请勿使用 GitHub 密码" ${savedKey?'required':''}></label>
+      <label id="unlock-label" ${savedKey?'':'hidden'}>设备解锁口令<input type="password" autocomplete="new-password" id="unlock" minlength="8" placeholder="至少 8 位，请勿使用 GitHub 密码" ${savedKey?'required':''}></label>
       <button class="primary" type="submit">${savedKey?'解锁并同步':'连接并合并数据'}</button></form>`}
       ${savedKey?button('forget','移除本机凭据','plain'):''}
       <p class="muted">只合并本机考研记录与私有库。关闭页面后需重新连接或解锁。请勿在聊天中发送令牌。</p>

@@ -221,7 +221,7 @@
       <p class="muted">${escape(s.hard.slice(0,8).map(w=>w.word).join('、')||'累计多个复习日遗忘的单词会出现在这里。')}</p>
       <a href="#words/hard" class="minor">查看专项 ↗</a></section></aside></div>
       <section class="panel pad units"><h2>单元掌握情况</h2>
-      ${info.units.length?info.units.map(u=>'<div class="row"><b>'+escape(u.unit)+'</b><span>稳定 '+u.stable+' / '+u.total+' 词 · 小池 '+u.small+'</span></div>').join(''):'<p class="muted">导入单词时可以指定红宝书单元。</p>'}</section>`;
+      ${info.units.length?[...info.units].sort((a,b)=>a.unit.localeCompare(b.unit,'zh',{numeric:true})).map(u=>'<div class="row"><b>'+escape(u.unit)+'</b><span>稳定 '+u.stable+' / '+u.total+' 词 · 小池 '+u.small+'</span></div>').join(''):'<p class="muted">导入单词时可以指定红宝书单元。</p>'}</section>`;
   }
   function settings() {
     return header('考研英语二  /  数据管理','设置')+`<div class="dashboard">

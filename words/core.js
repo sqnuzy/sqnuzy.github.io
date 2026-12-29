@@ -94,10 +94,43 @@
   function action(type,key,detail={},now=Date.now()){
     return validate({...detail,type,key,at:now,id:uuid()});
   }
+  // A dated first-pass paper batch can establish the original study calendar.
+  // Only infer undated adjacent units within the same imported batch; ordinary
+  // marks and individual reviews keep their existing scheduling behaviour.
+  function paperFirstDue(events) {
+    const groups=new Map(), due=new Map();
+    for(const e of events){
+      if(e.type!=='add'||!e.marks||e.source!=='红宝书')continue;
+      const m=/^HBS-U(\d+)-R1(?:-(\d{8}))?$/.exec(e.paper||'');
+      const u=/^Unit\s+(\d+)$/i.exec(e.unit||'');
+      if(!m||!u||Number(m[1])!==Number(u[1]))continue;
+      const key=String(e.at), list=groups.get(key)||[];
+      list.push({e,unit:Number(u[1]),date:m[2]||''});groups.set(key,list);
+    }
+    for(const list of groups.values()){
+      const nums=[...new Set(list.map(x=>x.unit))].sort((a,b)=>a-b);
+      const anchors=[...new Map(list.filter(x=>x.date).map(x=>[x.unit+'|'+x.date,x])).values()];
+      if(!anchors.length||nums.at(-1)-nums[0]+1!==nums.length)continue;
+      const a=anchors[0], stamp=a.date;
+      const learned=stamp.slice(0,4)+'-'+stamp.slice(4,6)+'-'+stamp.slice(6,8);
+      let normalized;
+      try{normalized=addDays(learned,0);}catch{continue;}
+      if(normalized!==learned)continue;
+      const imported=day(a.e.at);
+      if(addDays(learned,nums.at(-1)-a.unit)>imported)continue;
+      if(anchors.some(x=>addDays(learned,x.unit-a.unit).replaceAll('-','')!==x.date))continue;
+      for(const x of list){
+        const initial=addDays(learned,x.unit-a.unit);
+        const next=intervals.map(gap=>addDays(initial,gap)).find(d=>d>=imported)||imported;
+        due.set(x.e.id,next);
+      }
+    }
+    return due;
+  }
   function build(events,now=Date.now()) {
     const today=day(now);
     const byKey=new Map(), undone=new Set(events.filter(e=>e.type==='undo').map(e=>e.key+'#'+e.target));
-    const history=[], withDay=new Map();
+    const history=[], withDay=new Map(), paperDates=paperFirstDue(events);
     for (const e of events) {
       if (e.type==='undo'||(e.type==='review' && undone.has(e.key+'#'+e.id))) continue;
       const d=day(e.at);
@@ -118,7 +151,7 @@
         const old=w.paper.get(e.paper)||0;
         if (e.marks>old) {
           w.marks+=e.marks-old; w.paper.set(e.paper,e.marks);
-          w.pool='small';w.streak=0;w.step=-1;w.due=d;w.paperDue=d;
+          w.pool='small';w.streak=0;w.step=-1;w.due=paperDates.get(e.id)||d;w.paperDue=w.due;
         }
         continue;
       }

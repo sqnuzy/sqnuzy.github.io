@@ -179,8 +179,8 @@
       </section></aside>`;
   }
   function today(){
-    return header('考研英语二  /  '+s.today.replaceAll('-','.'),'今日复习',s.total&&s.queue.length&&s.future.length+s.deferred.length?button('extra','＋ 追加复习','plain'):'')+
-      '<div class="dashboard">'+review()+overview()+'</div>';
+    return header('考研英语二  /  '+s.today.replaceAll('-','.'),'今日复习')+
+      '<div class="review-only">'+review()+'</div>';
   }
   function unitOptions(){return [...new Set(s.words.flatMap(w=>[...w.units]))].sort((a,b)=>a.localeCompare(b,'zh',{numeric:true}));}
   function library() {

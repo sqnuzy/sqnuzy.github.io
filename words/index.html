@@ -2,12 +2,39 @@
 <html lang="zh-CN">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta http-equiv="refresh" content="0;url=/study/">
-  <title>单词复习</title>
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; connect-src https://api.github.com 'self'; img-src 'self' data:; style-src 'self'; base-uri 'none'; object-src 'none'; form-action 'none'">
+  <meta name="referrer" content="no-referrer">
+  <meta name="robots" content="noindex">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#184e42">
+  <title>拾词 · 考研英语二</title>
+  <link rel="icon" href="./mark.svg">
+  <link rel="manifest" href="./manifest.webmanifest">
+  <link rel="apple-touch-icon" href="./icon-192.png">
+  <link rel="stylesheet" href="./style.css">
+  <script src="/js/vocabulary-core.js" defer></script>
+  <script src="./core.js" defer></script>
+  <script src="./sync.js" defer></script>
+  <script src="./store.js" defer></script>
+  <script src="./app.js" defer></script>
 </head>
 <body>
-  <p><a href="/study/">前往单词复习</a></p>
-  <script>location.replace('/study/');</script>
-</body>
-</html>
+<header class="top"><div class="wrap bar">
+  <a class="brand" href="#today" aria-label="拾词首页"><svg viewBox="0 0 36 36" width="36" height="36" fill="none" aria-hidden="true"><rect width="36" height="36" rx="12" fill="#21614f"/><path d="M8 11Q15 11 18 16Q22 10 29 10L28 24Q22 24 18 27Q13 24 8 24Z" fill="#fffef1"/><path d="M18 17V27" stroke="#21614f" stroke-width="1.6"/><path d="M17 13Q17 6 25 6Q24 12 17 13" fill="#cde899"/></svg>拾词</a>
+  <nav aria-label="主菜单"><a href="#today" data-view="today">今日复习</a><a href="#words" data-view="words">单词池</a><a href="#stats" data-view="stats">学习统计</a><a href="#settings" data-view="settings">设置</a></nav>
+  <div class="tools">
+    <button id="theme" class="icon" aria-label="切换深色模式"></button>
+    <a href="#settings" class="connection" id="connection"><i></i><span>本机</span></a>
+    <button class="primary" data-do="import"><b aria-hidden="true">＋</b> 导入单词</button>
+  </div>
+</div></header>
+<main class="wrap">
+  <div id="notice" role="status" hidden></div>
+  <div id="page"><p>正在打开本机词库…</p></div>
+  <footer><a href="/study/">← 返回复习笔记</a><span>北京时间 05:00 换日</span><a href="/study/#cet4">四级词书归档 ↗</a></footer>
+</main>
+<dialog id="modal" aria-labelledby="dialog-title"><div class="row"><h2 id="dialog-title">导入单词</h2><button class="icon" aria-label="关闭" data-do="close">✕</button></div>
+<div id="dialog-body"></div><p class="error" id="dialog-error" role="alert"></p></dialog>
+<div id="toast" role="status" hidden></div>
+<noscript>请启用 JavaScript 以使用本地词库与同步功能。</noscript>
+</body></html>

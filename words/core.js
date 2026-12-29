@@ -1,0 +1,221 @@
+(function(root, factory) {
+  if (typeof module === 'object') module.exports = factory(require('../../themes/firefly/source/js/vocabulary-core.js'));
+  else root.WordCore = factory(root.VocabularyReviewCore);
+})(globalThis, function(calendar) {
+  'use strict';
+  const {reviewDay:day, addDays, nextRollover} = calendar;
+  const intervals=[1,3,7,15,30,60];
+  const fields=['pos','meaning','ipa','phrase','example','translation','compare','hint'];
+  const keyOf = s => String(s??'').normalize('NFKC').replace(/[’‘]/g,"'").trim().replace(/\s+/g,' ').toLowerCase();
+  const text = s => String(s??'').trim();
+  const validKey = k => typeof k==='string' && k===keyOf(k) && /^[a-z][a-z' .-]{0,99}$/.test(k);
+  const uuid=()=>crypto.randomUUID();
+  const cmp=(a,b)=>a<b?-1:a>b?1:0;
+  const order=(a,b)=>a.at-b.at || cmp(a.id,b.id);
+  const fraction=(correct,n)=>({correct,n,rate:n?Number((correct/n).toFixed(6)):null});
+  function validate(e) {
+    if (!e || !/^[\w-]{8,80}$/.test(e.id) || typeof e.id!=='string' ||
+        !Number.isSafeInteger(e.at) || e.at<946684800000 || e.at>4102444800000 ||
+        !['add','edit','review','undo','extra'].includes(e.type) || !validKey(e.key))
+      throw Error('记录格式或版本无效，未写入');
+    const allowed=['id','key','type','at'];
+    if (['add','edit'].includes(e.type)) {
+      const keys=[...fields,'word','unit','source','paper'];
+      allowed.push(...keys,'marks');
+      if (!e.meaning || !text(e.meaning) || keyOf(e.word)!==e.key ||
+          keys.some(k=>e[k]!=null && (typeof e[k]!=='string'||e[k].length>1500)) ||
+          !Number.isInteger(e.marks) || e.marks<0 || e.marks>99 || (e.marks>0&&!text(e.paper)))
+        throw Error('无效单词、释义或纸质标记');
+    }
+    if (e.type==='review') allowed.push('rating');
+    if (e.type==='undo') allowed.push('target');
+    if (Object.keys(e).some(k=>!allowed.includes(k))) throw Error('发现未知数据字段，停止合并，请检查备份版本');
+    if (e.type==='review'&&!['A','S','D'].includes(e.rating)) throw Error('无效评分');
+    if (e.type==='undo' && (typeof e.target!=='string'||!/^[\w-]{8,80}$/.test(e.target))) throw Error('无效撤销记录');
+    return e;
+  }
+  function merge(...lists) {
+    const map=new Map();
+    for (const list of lists) for (const e of list) {
+      const prev=map.get(validate(e).id);
+      if (prev && JSON.stringify(prev,Object.keys(prev).sort())!==JSON.stringify(e,Object.keys(e).sort()))
+        throw Error('同一编号的记录内容不同，已保留本地数据并暂停合并');
+      map.set(e.id,e);
+    }
+    return [...map.values()].sort(order);
+  }
+  function encode(events) { return {format:'shici-events-v1',events}; }
+  function decode(obj) {
+    if (obj?.format!=='shici-events-v1'||!Array.isArray(obj.events)) throw Error('请选择拾词备份文件');
+    return merge(obj.events);
+  }
+  function parse(raw) {
+    const lines=raw.replace(/^\uFEFF/,'').trim();
+    if (!lines) throw Error('请先粘贴单词');
+    if (lines.startsWith('[')) {
+      const value=JSON.parse(lines);
+      if (!Array.isArray(value)) throw Error('请使用单词数组');
+      return value;
+    }
+    return lines.split(/\r?\n/).flatMap((line,i)=>{
+      if (!line.trim()) return [];
+      let parts=line.trim().split(/ *[|｜\t] */);
+      if (parts.length===1) {
+        const match=line.trim().match(/^([a-zA-Z'’.-]+)\s+(.+)$/);
+        if (match) parts=match.slice(1);
+      }
+      if (parts.length<2 || parts.length>9) throw Error('第 '+(i+1)+' 行请填写「单词 | 词性 | 释义」');
+      if (parts.length===2) parts.splice(1,0,'');
+      return [Object.fromEntries(['word',...fields].map((k,n)=>[k,parts[n]||'']))];
+    });
+  }
+  function additions(existing, items, defaults={}, now=Date.now()) {
+    if (!Array.isArray(items)||!items.length) throw Error('未发现可导入的单词');
+    const out=[], duplicates=new Set(), fresh=new Set(), returned=new Set();
+    const states=build(existing,now).byKey;
+    const seen=new Set(existing.filter(e=>e.type==='add').map(signature));
+    function signature(e){return JSON.stringify([e.key,e.source,e.unit,...fields.map(f=>e[f]||''),e.paper,e.marks]);}
+    for (const [i,item] of items.entries()) {
+      const word=text(item?.word), key=keyOf(word);
+      const e={type:'add',key,word,at:now,id:uuid(),
+        source:text(item?.source||defaults.source||'手动录入'),unit:text(item?.unit||defaults.unit),
+        paper:text(item?.paper||defaults.paper),marks:Number(item?.marks??defaults.marks??0)};
+      for (const f of fields) e[f]=text(item?.[f]);
+      try {validate(e);} catch {throw Error('第 '+(i+1)+' 项请检查单词、中文释义或错词批次');}
+      const sign=signature(e);
+      if (states.has(key)||fresh.has(key)) duplicates.add(key); else fresh.add(key);
+      if (seen.has(sign)) continue;
+      const state=states.get(key);
+      if (e.marks && state?.pool==='large' && (state.paper.get(e.paper)||0)<e.marks) returned.add(key);
+      seen.add(sign); out.push(e);
+    }
+    return {events:out,added:fresh.size,duplicates:duplicates.size,returned:returned.size};
+  }
+  function action(type,key,detail={},now=Date.now()){
+    return validate({...detail,type,key,at:now,id:uuid()});
+  }
+  function build(events,now=Date.now()) {
+    const today=day(now);
+    const byKey=new Map(), undone=new Set(events.filter(e=>e.type==='undo').map(e=>e.key+'#'+e.target));
+    const history=[], withDay=new Map();
+    for (const e of events) {
+      if (e.type==='undo'||(e.type==='review' && undone.has(e.key+'#'+e.id))) continue;
+      const d=day(e.at);
+      let w=byKey.get(e.key);
+      if (!w) {
+        if (e.type!=='add'&&e.type!=='edit') throw Error('复习记录缺少单词，请先恢复完整备份');
+        w={key:e.key,word:e.word,added:d,units:new Set(),sources:new Set(),paper:new Map(),
+          pool:'small',step:-1,due:d,streak:0,firstDay:null,first:new Map(),miss:new Set(),
+          log:[],marks:0,times:0,retry:false,extra:false,score:0};
+        byKey.set(e.key,w);
+      }
+      if (e.type==='add'||e.type==='edit') {
+        if (e.unit) w.units.add(e.unit);
+        if (e.source) w.sources.add(e.source);
+        if (e.type==='edit') { w.word=e.word; for(const f of fields) w[f]=e[f]||''; }
+        else for(const f of fields) if (e[f] && !('；'+(w[f]||'')+'；').includes('；'+e[f]+'；'))
+          w[f]=w[f]?w[f]+'；'+e[f]:e[f];
+        const old=w.paper.get(e.paper)||0;
+        if (e.marks>old) {
+          w.marks+=e.marks-old; w.paper.set(e.paper,e.marks);
+          w.pool='small';w.streak=0;w.step=-1;w.due=d;w.paperDue=d;
+        }
+        continue;
+      }
+      if (e.type==='extra') {w.extra=d===today;continue;}
+      const correct=e.rating==='A', first=!w.first.has(d);
+      if (first) {
+        w.first.set(d,e.rating);
+        if (!withDay.has(d)) withDay.set(d,[]);
+        withDay.get(d).push(e);
+        if (correct) {
+          if (!w.streak) w.firstDay=d;
+          w.streak++; w.step=Math.min(w.step+1,intervals.length-1);
+          if (w.streak>=3) w.score=Math.max(0,w.score-1);
+        }
+      }
+      if (!correct) {
+        w.streak=0; w.step=-1;
+        if (e.rating==='D'&&!w.miss.has(d)) {w.miss.add(d);w.score++;}
+      }
+      w.pool=correct?'large':'small';
+      w.due=addDays(d,intervals[Math.max(w.step,0)]);
+      w.extra=false;w.paperDue=null;
+      w.times=d===today?w.times+1:0;
+      w.retry=d===today&&!correct && w.times<3;
+      w.last=e;w.lastDay=d;w.lastIndex=history.length;
+      history.push(e);w.log.push(e);
+    }
+    const words=[...byKey.values()];
+    const firstToday=withDay.get(today)||[];
+    const waiting=[],queue=[],future=[],fresh=[];
+    for (const w of words) {
+      w.stable=w.streak>=3 && addDays(w.firstDay,7)<=w.lastDay;
+      w.hard=w.score>=3 && !w.stable;
+      w.status=w.stable?'稳定掌握':w.hard?'反复遗忘':w.pool==='large'?'暂时掌握':!w.log.length&&!w.marks?'未学习':'尚未掌握';
+      if (w.retry) {
+        const gap=history.length-1-w.lastIndex;
+        w.readyAt=w.last.at+120000;
+        if (gap>=3 || now>=w.readyAt) { w.priority=0;queue.push(w); }
+        else waiting.push(w);
+      } else if (w.extra || (w.due<=today && (!w.times || w.paperDue===today))) {
+        w.priority=w.extra?0:w.pool==='small'&&w.due<today?1:w.hard?2:w.log.length||w.marks?3:4;
+        (w.priority===4?fresh:queue).push(w);
+      } else if (!w.times && w.pool==='large') future.push(w);
+    }
+    const compare=(a,b)=>a.priority-b.priority||cmp(a.due,b.due)||b.score-a.score||cmp(a.key,b.key);
+    queue.sort(compare); fresh.sort(compare);
+    // Keep today's new-word allowance stable as each review moves from the queue to history.
+    const newDone=words.filter(w=>w.times && day(w.log[0].at)===today && !w.marks).length;
+    // An answered word still waiting for its second attempt only counts once.
+    const dueLoad=queue.filter(w=>!w.times&&!w.extra).length+firstToday.length-newDone;
+    const limit=dueLoad>=80?10:dueLoad>=40?25:60;
+    const newCount=Math.max(0,limit-newDone);
+    const deferred=fresh.slice(newCount);
+    queue.push(...fresh.slice(0,newCount));
+    function mix(k){let h=9;for(const ch of today+k)h=Math.imul(h^ch.charCodeAt(0),16777619);return h>>>0;}
+    future.sort((a,b)=>mix(a.key)-mix(b.key)||cmp(a.key,b.key));
+    waiting.sort((a,b)=>a.readyAt-b.readyAt);
+    const stable=words.filter(w=>w.stable).length;
+    const small=words.filter(w=>w.pool==='small').length;
+    const hard=words.filter(w=>w.hard).sort((a,b)=>b.score-a.score||cmp(a.key,b.key));
+    const recall=fraction(firstToday.filter(e=>e.rating==='A').length,firstToday.length);
+    return {today,words,byKey,queue,waiting,future,deferred,history,firstToday,withDay,
+      stable,small,large:words.length-small,hard,recall,total:words.length,pending:queue.length+waiting.length};
+  }
+  function summary(events,now=Date.now()){
+    const s=build(events,now), units=new Map();
+    let wrong=0, converted=0;
+    for (const w of s.words) {
+      for (const unit of w.units.size?w.units:['未分组']) {
+        const u=units.get(unit)||{unit,total:0,stable:0,small:0};
+        u.total++; if (w.stable) u.stable++; if (w.pool==='small') u.small++;
+        units.set(unit,u);
+      }
+      const answers=[...w.first.values()];
+      if (w.times && answers.length>1 && answers.at(-2)!=='A') {wrong++;if (answers.at(-1)==='A') converted++;}
+    }
+    const recent=Array.from({length:30},(_,i)=>{
+      const date=addDays(s.today,i-29), first=s.withDay.get(date)||[];
+      const fresh=first.filter(e=>s.byKey.get(e.key).log[0].id===e.id);
+      const correct=first.filter(e=>e.rating==='A').length, newCorrect=fresh.filter(e=>e.rating==='A').length;
+      return {date,...fraction(correct,first.length),forgotten:first.filter(e=>e.rating==='D').length,
+        new_words:fraction(newCorrect,fresh.length),old_words:fraction(correct-newCorrect,first.length-fresh.length)};
+    });
+    return {format:'shici-summary-v1',test_only:false,updated_at:new Date(now).toISOString(),
+      study_day:s.today,timezone:'Asia/Shanghai 05:00',event_count:events.length,
+      total:s.total,studied:s.words.filter(w=>w.log.length).length,small:s.small,large:s.large,
+      stable:s.stable,stable_rate:fraction(s.stable,s.total).rate,temporary:s.large-s.stable,
+      unlearned:s.words.filter(w=>!w.log.length&&!w.marks).length,stubborn_count:s.hard.length,
+      added_today:s.words.filter(w=>w.added===s.today).length,today_reviewed:s.recall.n,
+      first_recall_correct:s.recall.correct,first_recall_rate:s.recall.rate,
+      forgotten_words:s.firstToday.filter(e=>e.rating==='D').map(e=>e.key),
+      hesitant_words:s.firstToday.filter(e=>e.rating==='S').map(e=>e.key),
+      remaining:s.pending,deferred_new:s.deferred.length,conversion:fraction(converted,wrong),
+      due_tomorrow:s.words.filter(w=>w.due===addDays(s.today,1)).length,
+      stubborn:s.hard.map(w=>({word:w.word,days:w.miss.size,last:[...w.miss].at(-1),score:w.score})),
+      units:[...units.values()],recent};
+  }
+  return {fields,day,addDays,nextRollover,parse,additions,action,merge,encode,decode,build,summary,keyOf};
+});
+

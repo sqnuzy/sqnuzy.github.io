@@ -146,6 +146,8 @@
     scrollTarget.scrollIntoView({ block: 'nearest' });
   }
   function handleShortcut(event) {
+    var archive = panel.closest && panel.closest('details#cet4');
+    if (archive && !archive.open) return;
     if (event.defaultPrevented || event.repeat || event.isComposing || event.keyCode === 229 || event.ctrlKey || event.altKey || event.metaKey || document.hidden) return;
     var target = event.target;
     if (target && (target.isContentEditable || (target.closest && target.closest('input, textarea, select, [role="textbox"], [data-vocabulary-library], [data-vocabulary-book-controls], [data-vocabulary-book-form]')))) return;

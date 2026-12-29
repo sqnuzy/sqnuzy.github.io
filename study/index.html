@@ -32,7 +32,7 @@
   <link rel="stylesheet" href="/css/refined.css?v=20261111-1">
   <link rel="stylesheet" href="/css/navigation.css?v=20261031">
   
-  <link rel="stylesheet" href="/css/study.css?v=20261203-2">
+  <link rel="stylesheet" href="/css/study.css?v=20261229-1">
   
   <link rel="stylesheet" href="/css/reading.css?v=20261112-1">
   
@@ -54,6 +54,8 @@
       <a href="/library/">内容导航</a>
     
       <a href="/study/" aria-current="page">复习</a>
+    
+      <a href="/words/">拾词</a>
     
       <a href="/todo/">训练清单</a>
     
@@ -123,7 +125,18 @@
       <span><strong>0</strong> 篇笔记</span>
     </div>
   </header>
-  <section class="vocabulary-review" data-vocabulary-review data-source="/study/vocabulary.json" aria-labelledby="vocabulary-title">
+  <section class="exam-entry" aria-labelledby="exam-heading">
+    <div><p class="article-kicker">拾词 · 考研英语二</p>
+    <h2 id="exam-heading">今日单词复习</h2>
+    <p id="exam-count">按记忆情况安排新词和复习，每天北京时间 05:00 更新。</p></div>
+    <div class="study-actions">
+      <a class="study-button" href="/words/#words">单词池</a>
+      <a class="study-button study-button-primary" href="/words/">开始复习 →</a>
+    </div>
+  </section>
+  <details id="cet4" class="exam-archive">
+    <summary>四级词书归档 · 原词库与复习记录</summary>
+    <section class="vocabulary-review" data-vocabulary-review data-source="/study/vocabulary.json" aria-labelledby="vocabulary-title">
   <header class="vocabulary-header">
     <div>
       <p class="article-kicker">DAILY VOCABULARY</p>
@@ -188,6 +201,7 @@
   <noscript><p>启用 JavaScript 后可查看当天到期单词并记录复习结果。</p></noscript>
 </section>
 
+  </details>
   <div class="study-toolbar">
     <nav class="study-subjects" aria-label="按科目筛选">
       <div class="study-subject-group">
@@ -244,7 +258,9 @@
   <script src="/js/study.js?v=20261031-3"></script>
   <script src="/todo/gist-sync.js?v=20261106-3"></script>
   <script src="/js/vocabulary-core.js?v=20261203-1"></script>
-  <script src="/js/vocabulary.js?v=20261204-1"></script>
+  <script src="/words/core.js"></script>
+  <script src="/words/store.js"></script>
+  <script src="/words/study-entry.js" data-archive="/js/vocabulary.js?v=20261229-1"></script>
   
 </body>
 </html>

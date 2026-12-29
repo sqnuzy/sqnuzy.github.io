@@ -1,0 +1,32 @@
+{
+  "name": "拾词 · 考研英语二",
+  "short_name": "拾词",
+  "id": "/words/",
+  "start_url": "/words/",
+  "scope": "/words/",
+  "display": "standalone",
+  "lang": "zh-CN",
+  "background_color": "#f5f6f1",
+  "theme_color": "#184e42",
+  "description": "复习红宝书和考研阅读生词，查看两组单词的掌握情况。",
+  "icons": [
+    {
+      "src": "./icon-192.png",
+      "type": "image/png",
+      "sizes": "192x192",
+      "purpose": "any"
+    },
+    {
+      "src": "./icon-512.png",
+      "type": "image/png",
+      "sizes": "512x512",
+      "purpose": "any"
+    },
+    {
+      "src": "./maskable-512.png",
+      "type": "image/png",
+      "sizes": "512x512",
+      "purpose": "maskable"
+    }
+  ]
+}

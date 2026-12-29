@@ -64,10 +64,15 @@
     if ($('#sync-info')) $('#sync-info').textContent=title+' · '+(state.info.at?'最近同步 '+stamp(state.info.at)+'（北京）':'尚无成功同步记录');
     for (const b of document.querySelectorAll('[data-do="sync"],[data-do="forget"],[data-do="lock"],#connect button')) b.disabled=active;
   }
-  function schedule(delay=25000) {
+  const SYNC_IDLE=120000, SYNC_BATCH=300000;
+  function syncDelay(delay,now=Date.now()){
+    const remaining=batchStart?Math.max(0,batchStart+SYNC_BATCH-now):Infinity;
+    return Math.max(Math.min(delay,remaining),retryAt-now);
+  }
+  function schedule(delay=SYNC_IDLE) {
     if (!request||!navigator.onLine) return;
     clearTimeout(syncTimer);
-    syncTimer=setTimeout(()=>syncNow(false),Math.max(delay,retryAt-Date.now()));
+    syncTimer=setTimeout(()=>syncNow(false),syncDelay(delay));
   }
   function apply(next) {
     state=next; s=C.build(next.rows);
@@ -93,13 +98,15 @@
       if(!saving) apply(next);else refreshLater();
       channel?.postMessage('cloud');
       if(manual) toast(result.written?'已写入私有仓库':'已与私有仓库核对');
+      batchStart=next.pending||saving?Date.now():0;
       if(next.pending||saving) schedule();
     } catch(e) {
       error=e instanceof SyntaxError?'云端 JSON 异常，已停止写入':e.message;
       if(e.status===401) request=null;
       if(e.retry) {
-        retryAt=Date.now()+(e.wait||0);
-        schedule(Math.min(300000,10000*2**Math.min(5,retry++)));
+        const backoff=Math.min(300000,10000*2**Math.min(5,retry++));
+        retryAt=Date.now()+Math.max(e.wait||0,backoff);
+        schedule(backoff);
       }
     } finally {active=false; status(); if(view==='settings'&&!request)paint();}
   }
@@ -115,8 +122,8 @@
       if(msg)toast(msg);
       const now=Date.now();
       if(!batchStart)batchStart=now;
-      const flush=(!s.queue.length||events[0].type==='add'||events.length>1||now-batchStart>=90000);
-      schedule(flush?1800:20000);if(flush)batchStart=0;
+      const flush=(!s.queue.length&&!s.waiting.length)||events.some(e=>e.type==='add');
+      schedule(flush?1800:SYNC_IDLE);
     } catch(e){fail(e); if(guard)refreshLater();}
     finally {saving=false;}
   }
@@ -236,7 +243,7 @@
       <button class="primary" type="submit">${savedKey?'解锁并同步':'连接并合并数据'}</button></form>`}
       ${savedKey?button('forget','移除本机凭据','plain'):''}
       <p class="muted">只合并本机考研记录与私有库。关闭页面后需重新连接或解锁。请勿在聊天中发送令牌。</p>
-      <p class="muted">导入和复习结束后会自动同步。离线时请保留浏览器数据，在其他设备开始前确认两端都已同步。</p>
+      <p class="muted">答题实时保存到本机；连续复习约每5分钟批量同步，暂停约2分钟、导入或复习结束时同步。换设备前可点立即同步。离线时请保留浏览器数据。</p>
     </section><aside><section class="panel pad"><h2>本地备份</h2>
     <p class="muted">备份包含考研词条和完整评分记录，不含令牌。恢复会合并记录，保留现有单词。备份文件请妥善保管。</p>
     <div class="actions">${button('export','导出 JSON')}${button('restore','合并备份')}<input type="file" id="restore" accept="application/json,.json" hidden></div>
@@ -410,8 +417,8 @@
   window.addEventListener('online',()=>{status();schedule(600);});
   document.addEventListener('visibilitychange',()=>{
     if(!ready)return;
-    if(document.hidden){if(state.pending&&request)syncNow(false);}
-    else {refresh().catch(fail);if(state.pending||Date.now()-lastAuto>30000)schedule(800);}
+    if(document.hidden){if(state.pending&&request&&Date.now()-lastAuto>=SYNC_BATCH)syncNow(false);}
+    else {refresh().then(()=>{if(Date.now()-lastAuto>=SYNC_BATCH)schedule(800);else if(state.pending)schedule();}).catch(fail);}
   });
   window.addEventListener('pagehide',()=>{if($('#pat'))$('#pat').value='';if($('#unlock'))$('#unlock').value='';});
   if(channel)channel.onmessage=e=>{refresh().catch(fail); if(e.data==='local')schedule();};

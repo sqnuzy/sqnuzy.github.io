@@ -175,3 +175,7 @@ form .muted{font-size:13px}
 .unit-choice{min-width:0;min-height:44px;padding:7px 4px;font-size:14px;line-height:1.25}
 .unit-choice.all-units{grid-column:1/-1}
 .unit-choice.selected{background:var(--btn);color:var(--btn-text);border-color:transparent}
+
+/* Keep today's review view focused on the current task. */
+.review-only{width:min(720px,100%);margin:0 auto}
+main:has(.review-only) footer{display:none}

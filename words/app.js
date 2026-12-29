@@ -149,11 +149,11 @@
       const shown=w.key===openKey;
       inner=`<div class="prompt">
         <div class="subtitle">${escape([...w.units].join(' · ')||'考研英语二')} · ${w.retry?'当日巩固':w.hard?'顽固词':!w.log.length?'新词':'复习'}</div>
-        <div class="wordline">${button('reveal',escape(w.word),'word','aria-label="切换释义 '+escape(w.word)+'" aria-expanded="'+shown+'"')}${button('sound',icon('audio'),'audio icon','aria-label="朗读单词"')}</div>
+        <div class="wordline">${button('reveal',escape(w.word),'word','aria-label="切换释义 '+escape(w.word)+'" aria-expanded="'+shown+'"')}</div>
         <div class="pos">${escape(w.pos||'')}</div>
         ${shown?answer(w):'<p class="muted">先回忆中文释义，再核对答案</p>'}
         </div>
-        <div class="controls">${shown?['D','S','A'].map(k=>button('rate',choices[k]+' <kbd>'+k+'</kbd>','grade g'+k,'data-rate="'+k+'"')).join(''):button('reveal','查看释义 <kbd>W</kbd>','primary reveal')}</div>`;
+        <div class="controls">${shown?['A','S','D'].map(k=>button('rate',choices[k]+' <kbd>'+k+'</kbd>','grade g'+k,'data-rate="'+k+'"')).join(''):button('reveal','查看释义 <kbd>W</kbd>','primary reveal')}</div>`;
     }
     return `<section class="panel practice">
       <div class="row"><span class="subhead">今日进度 <b>${count}</b></span><div class="inline">${undo}<span class="tag">待复习 ${left}</span></div></div>

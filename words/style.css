@@ -168,3 +168,10 @@ form .muted{font-size:13px}
 
 @media(display-mode:standalone){footer,a[href^="/study/"]{display:none}}
 .log{max-height:200px;overflow:auto}.tip,.answer,.units .row,.repo{overflow-wrap:anywhere}.pad label.inline{font-size:14px;margin:12px 0}
+
+/* Compact unit selector for touch screens. */
+.unit-picker{white-space:nowrap;min-width:0;font-size:14px;padding:8px;justify-content:center}
+.unit-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;max-height:min(54dvh,340px);overflow-y:auto;overscroll-behavior:contain;padding:2px}
+.unit-choice{min-width:0;min-height:44px;padding:7px 4px;font-size:14px;line-height:1.25}
+.unit-choice.all-units{grid-column:1/-1}
+.unit-choice.selected{background:var(--btn);color:var(--btn-text);border-color:transparent}

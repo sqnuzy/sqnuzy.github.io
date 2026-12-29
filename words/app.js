@@ -175,13 +175,13 @@
     return header('考研英语二  /  '+s.today.replaceAll('-','.'),'今日复习',s.total&&s.queue.length&&s.future.length+s.deferred.length?button('extra','＋ 追加复习','plain'):'')+
       '<div class="dashboard">'+review()+overview()+'</div>';
   }
+  function unitOptions(){return [...new Set(s.words.flatMap(w=>[...w.units]))].sort((a,b)=>a.localeCompare(b,'zh',{numeric:true}));}
   function library() {
     const tabs=[['all','全部'],['small','小池子'],['large','大池子'],['hard','顽固词'],['stable','稳定掌握']];
-    const units=[...new Set(s.words.flatMap(w=>[...w.units]))].sort((a,b)=>a.localeCompare(b,'zh',{numeric:true}));
     return header('考研英语二  /  '+s.total+' 词','单词池',button('export','导出备份','plain'))+
       `<section class="panel pad"><div class="filters">${tabs.map(([k,label])=>'<a href="#words/'+k+'" class="'+(k===filter?'on':'')+'">'+label+'</a>').join('')}</div>
         <div class="search"><input type="search" id="query" autocomplete="off" placeholder="搜索英文或中文释义" aria-label="搜索" value="${escape(query)}">
-        <select id="unit" aria-label="按单元筛选"><option value="">全部单元</option>${units.map(x=>'<option '+(unit===x?'selected':'')+'>'+escape(x)+'</option>').join('')}</select></div>
+        ${button('pick-unit',escape(unit||'全部单元')+' ▾','unit-picker','aria-label="按单元筛选" aria-haspopup="dialog"')}</div>
         <div id="listing"></div></section>`;
   }
   function filtered(){
@@ -269,6 +269,9 @@
     $('#dialog-title').textContent=title;$('#dialog-error').textContent='';
     $('#dialog-body').innerHTML=html;modal.showModal();
   }
+  function showUnitPicker(){
+    dialog('选择单元','<div class="unit-grid">'+['',...unitOptions()].map(x=>button('choose-unit',escape(x||'全部单元'),'unit-choice'+(!x?' all-units':'')+(x===unit?' selected':''),'data-unit="'+escape(x)+'" aria-pressed="'+(x===unit)+'"')).join('')+'</div>');
+  }
   function showImport() {
     dialog('导入单词',`<form id="import"><div class="columns">
       <label>来源<input id="source" value="红宝书" maxlength="60" required></label>
@@ -312,6 +315,8 @@
     if(!ready||saving||advanceTime())return;
     const w=s.queue[0];
     switch(act){
+      case 'pick-unit':showUnitPicker();break;
+      case 'choose-unit':unit=b.dataset.unit;limit=60;modal.close();paint();break;
       case 'import':showImport();break;
       case 'reveal':if(w){openKey=openKey?'':w.key;paint();if(openKey) $('.controls')?.scrollIntoView({block:'nearest'});}break;
       case 'rate':{
@@ -380,7 +385,6 @@
       try {await DB.setting(t.id,t.checked);if(t.id==='examples')showExamples=t.checked;else showHints=t.checked;}
       catch(err){t.checked=!t.checked;fail(err);}
     }
-    if(t.id==='unit'){unit=t.value;limit=60;list();}
     if(t.id==='marked'){$('#paper-label').hidden=!t.checked;$('#paper').required=t.checked;}
     if(t.id==='remember'){$('#unlock-label').hidden=!t.checked;$('#unlock').required=t.checked;if(!t.checked)$('#unlock').value='';}
     if(t.id==='restore'&&t.files?.length){

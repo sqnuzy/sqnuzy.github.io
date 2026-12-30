@@ -196,3 +196,9 @@ main:has(.review-only) footer{display:none}
 body.review-centered:has(.review-only .prompt){display:block;min-height:0;overflow-anchor:none}
 body.review-centered main:has(.review-only .prompt){margin-block:0;margin-inline:auto}
 body.review-centered .review-only:has(.prompt){padding-top:var(--review-lead,0px);padding-bottom:var(--review-tail,0px)}
+
+/* Today's own statistics, below the card, not in the word's centering area. */
+.today-overview{margin-top:16px;padding-bottom:20px}
+.today-overview .pair{margin-top:16px}
+.today-overview .today-errors{margin-top:16px;line-height:1.6}
+@media(max-width:780px){.today-overview{margin-top:12px}.today-overview .pair{margin-top:12px}.today-overview .today-errors{margin-top:12px;font-size:13px}}

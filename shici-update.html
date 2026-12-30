@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex"><title>拾词 · 更新网页</title>
+<style>body{font:16px/1.7 system-ui,sans-serif;background:#f5f7f2;color:#193e32;padding:24px;max-width:500px;margin:auto}main{background:white;border-radius:20px;padding:26px;margin-top:8vh}h1{font-size:26px}a,button{display:inline-block;color:white;background:#185b4a;border:0;border-radius:12px;padding:12px 18px;font:inherit;text-decoration:none}button:disabled{opacity:.6}#detail{overflow-wrap:anywhere}</style></head>
+<body><main><h1>更新拾词</h1><p>只更新网页程序，不删除单词、学习记录或加密凭据。</p><p id="detail" role="status">正在检查线上新版…</p><button id="retry" hidden>重试</button><p><a id="open" href="/words/#settings" hidden>打开拾词设置</a></p></main>
+<script>
+(async function(){
+  const detail=document.querySelector('#detail'),retry=document.querySelector('#retry'),open=document.querySelector('#open');
+  async function update(){
+    retry.hidden=true;open.hidden=true;detail.textContent='正在检查线上新版…';
+    try{
+      const stamp=Date.now();
+      const res=await fetch('/words/app.js?update='+stamp,{cache:'no-store',credentials:'same-origin'});
+      if(!res.ok||!(await res.text()).includes('在本人设备上保持连接'))throw Error('新版尚未到达此网络，请稍后重试。');
+      const scope=new URL('/words/',location.href).href;
+      if('serviceWorker' in navigator){
+        const list=await navigator.serviceWorker.getRegistrations();
+        for(const reg of list)if(reg.scope===scope)await reg.unregister();
+      }
+      if('caches' in window){
+        for(const name of await caches.keys())if(name.startsWith('shici-shell-'))await caches.delete(name);
+      }
+      detail.textContent='网页更新完成，单词、学习记录和加密凭据已保留。';
+      const target='/words/?updated='+stamp+'#settings';
+      open.href=target;open.hidden=false;
+      location.replace(target);
+    }catch(err){detail.textContent=err.message||'暂时无法更新，请联网重试。';retry.hidden=false;}
+  }
+  retry.onclick=update;await update();
+})();
+</script></body></html>

@@ -30,7 +30,7 @@
   const button=(act,label,cls='',extra='')=>`<button class="${cls}" data-do="${act}" ${extra}>${label}</button>`;
   let state={rows:[],info:{count:0},pending:false}, s=C.build([]), view='today', openKey='', filter='all',unit='',query='',limit=60;
   let ready=false, saving=false, active=false, syncTimer, retry=0, retryAt=0, error='', savedKey=false, messageTimer;
-  let request=null, memo=new Map(), wake, lastAuto=0, batchStart=0, currentDay=s.today;
+  let request=null, persistent=false, connecting=false, memo=new Map(), wake, lastAuto=0, batchStart=0, currentDay=s.today;
   const channel=typeof BroadcastChannel==='function'?new BroadcastChannel('shici-v1'):null;
   function theme(mode) {
     document.documentElement.dataset.theme=mode;
@@ -88,10 +88,11 @@
   async function syncNow(manual) {
     if(active||!request||!navigator.onLine) {status();return;}
     if(Date.now()<retryAt) {schedule(); if(manual)toast('请求过于频繁，请稍后重试');return;}
+    const session=request;
     clearTimeout(syncTimer);active=true;lastAuto=Date.now();error='';status();
     try {
       const before=await DB.change();
-      const result=await Sync.sync(request,before.rows,{cache:memo});
+      const result=await Sync.sync(session,before.rows,{cache:memo});
       const next=await DB.change(result.rows,result);
       if(memo.size>32) memo.clear();
       retry=0;retryAt=0;
@@ -101,8 +102,13 @@
       batchStart=next.pending||saving?Date.now():0;
       if(next.pending||saving) schedule();
     } catch(e) {
+      if(request!==session)return;
       error=e instanceof SyntaxError?'云端 JSON 异常，已停止写入':e.message;
-      if(e.status===401) request=null;
+      if(e.status===401) {
+        resetConnection(false);
+        try {await DB.clearCredentials(true);savedKey=false;channel?.postMessage('credential-removed');}
+        catch {error+='；无法清除本机过期凭据，请在设置中移除';}
+      }
       if(e.retry) {
         const backoff=Math.min(300000,10000*2**Math.min(5,retry++));
         retryAt=Date.now()+Math.max(e.wait||0,backoff);
@@ -237,14 +243,15 @@
     <section class="panel pad"><h2>GitHub 私有同步</h2>
     <p class="repo">${Sync.repo} · main</p>
     <p id="sync-info" class="muted"></p>
-    ${request?'<div class="actions">'+button('sync','立即同步','primary')+button('lock','断开连接')+'</div>':
+    ${request?'<div class="actions">'+button('sync','立即同步','primary')+button('lock','断开连接')+'</div><p class="muted">'+(persistent?'本机已保持连接，刷新或重新打开会自动同步。':'本次连接尚未在本机保持。')+'</p>':
       `<form id="connect" autocomplete="off">
       ${savedKey?'<p>使用这台设备的口令解锁，或下方移除凭据后重新连接。</p>':
-        '<p>仅在自己的设备上连接。为这个私有仓库创建短期细粒度令牌，只勾选该仓库，授予 Contents 读写权限。</p><a href="https://github.com/settings/personal-access-tokens/new" target="_blank" rel="noopener noreferrer" class="minor">在 GitHub 创建令牌 ↗</a><label>访问令牌<input type="password" id="pat" required autocomplete="new-password" placeholder="仅用于直连 GitHub"></label><label class="inline"><input type="checkbox" id="remember"> 使用独立口令加密保存在本机</label>'}
+        '<p>仅在自己的设备上连接。为这个私有仓库创建短期细粒度令牌，只勾选该仓库，授予 Contents 读写权限。</p><a href="https://github.com/settings/personal-access-tokens/new" target="_blank" rel="noopener noreferrer" class="minor">在 GitHub 创建令牌 ↗</a><label>访问令牌<input type="password" id="pat" required autocomplete="new-password" placeholder="仅用于直连 GitHub"></label>'}
       <label id="unlock-label" ${savedKey?'':'hidden'}>设备解锁口令<input type="password" autocomplete="new-password" id="unlock" minlength="8" placeholder="至少 8 位，请勿使用 GitHub 密码" ${savedKey?'required':''}></label>
+      <label class="inline"><input type="checkbox" id="remember" checked> 在本人设备上保持连接（刷新、重开无需解锁）</label>
       <button class="primary" type="submit">${savedKey?'解锁并同步':'连接并合并数据'}</button></form>`}
       ${savedKey?button('forget','移除本机凭据','plain'):''}
-      <p class="muted">只合并本机考研记录与私有库。关闭页面后需重新连接或解锁。请勿在聊天中发送令牌。</p>
+      <p class="muted">只合并本机考研记录与私有库。保持连接后会在此浏览器自动解锁，仅在信任的个人设备上使用；共用设备请取消勾选，离开时手动断开。请勿在聊天中发送令牌。</p>
       <p class="muted">答题实时保存到本机；连续复习约每5分钟批量同步，暂停约2分钟、导入或复习结束时同步。换设备前可点立即同步。离线时请保留浏览器数据。</p>
     </section><aside><section class="panel pad"><h2>本地备份</h2>
     <p class="muted">备份包含考研词条和完整评分记录，不含令牌。恢复会合并记录，保留现有单词。备份文件请妥善保管。</p>
@@ -348,19 +355,38 @@
     const url=URL.createObjectURL(new Blob([JSON.stringify(C.encode(state.rows))],{type:'application/json'}));
     const a=document.createElement('a'); a.href=url;a.download='shici-'+s.today+'.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),10000);
   }
-  async function connect(){
-    if(active) return;
-    if(!navigator.onLine)throw Error('请联网后再连接私有仓库');
+  function checkConnectionOrigin(){
     if(location.protocol!=='https:'&&!['localhost','127.0.0.1','[::1]'].includes(location.hostname))throw Error('请使用 HTTPS 或本机回环地址打开');
     if(location.protocol==='https:' && !['sqnuzy.github.io','localhost','127.0.0.1','[::1]'].includes(location.hostname))throw Error('请在本人博客或本机预览中连接');
+  }
+  function resetConnection(clearError=true){
+    clearTimeout(syncTimer);memo.clear();request=null;persistent=false;retry=0;retryAt=0;
+    if(clearError)error='';
+  }
+  async function checkDeviceConnection(){
+    if(persistent&&!(await DB.setting('deviceVault'))){resetConnection();savedKey=!!(await DB.setting('vault'));paint();}
+  }
+  async function connect(){
+    if(active||connecting) return;
+    if(!navigator.onLine)throw Error('请联网后再连接私有仓库');
+    checkConnectionOrigin();
     const pass=$('#unlock').value, remember=$('#remember')?.checked;
-    const token=savedKey?await DB.vault(pass):$('#pat').value.trim();
-    const next=Sync.transport(token);
-    $('#unlock').value='';if($('#pat'))$('#pat').value='';
-    request=next;retryAt=0;retry=0;
-    paint();
-    await syncNow(true);
-    if(remember&&!error&&request===next) {await DB.vault(pass,token);savedKey=true;paint();}
+    connecting=true;
+    try {
+      const token=savedKey?await DB.vault(pass):$('#pat').value.trim();
+      const next=Sync.transport(token);
+      $('#unlock').value='';if($('#pat'))$('#pat').value='';
+      request=next;retryAt=0;retry=0;
+      paint();
+      await syncNow(true);
+      if(remember&&!error&&request===next) {
+        try {
+          await DB.deviceCredential(token);
+          if(request===next){persistent=true;paint();}
+          else await DB.clearCredentials();
+        } catch {toast('连接正常，但此浏览器无法保持连接；下次打开需重新解锁。');}
+      }
+    } finally {connecting=false;}
   }
   function advanceTime(){
     if(C.day()!==s.today){s=C.build(state.rows);openKey='';paint();return true;}
@@ -411,8 +437,11 @@
       case 'sync':await syncNow(true);break;
       case 'forget':case 'lock':
         if(active)return;
-        if(act==='forget'){await DB.setting('vault',null);savedKey=false;}
-        clearTimeout(syncTimer);memo.clear();request=null;error='';paint();break;
+        await DB.clearCredentials(act==='forget');
+        if(act==='forget')savedKey=false;
+        resetConnection();
+        channel?.postMessage(act==='forget'?'credential-removed':'credential-locked');
+        paint();break;
       case 'export':backup();break;
       case 'restore':$('#restore').click();break;
     }
@@ -448,7 +477,6 @@
       catch(err){t.checked=!t.checked;fail(err);}
     }
     if(t.id==='marked'){$('#paper-label').hidden=!t.checked;$('#paper').required=t.checked;}
-    if(t.id==='remember'){$('#unlock-label').hidden=!t.checked;$('#unlock').required=t.checked;if(!t.checked)$('#unlock').value='';}
     if(t.id==='restore'&&t.files?.length){
       try {
         const incoming=C.decode(JSON.parse(await t.files[0].text()));
@@ -473,16 +501,34 @@
   document.addEventListener('visibilitychange',()=>{
     if(!ready)return;
     if(document.hidden){if(state.pending&&request&&Date.now()-lastAuto>=SYNC_BATCH)syncNow(false);}
-    else {refresh().then(()=>{if(Date.now()-lastAuto>=SYNC_BATCH)schedule(800);else if(state.pending)schedule();}).catch(fail);}
+    else {checkDeviceConnection().then(refresh).then(()=>{if(Date.now()-lastAuto>=SYNC_BATCH)schedule(800);else if(state.pending)schedule();}).catch(fail);}
   });
   window.addEventListener('pagehide',()=>{if($('#pat'))$('#pat').value='';if($('#unlock'))$('#unlock').value='';});
-  if(channel)channel.onmessage=e=>{refresh().catch(fail); if(e.data==='local')schedule();};
+  window.addEventListener('pageshow',e=>{if(e.persisted)checkDeviceConnection().catch(fail);});
+  if(channel)channel.onmessage=e=>{
+    if(e.data==='credential-removed'||e.data==='credential-locked'){
+      resetConnection();if(e.data==='credential-removed')savedKey=false;paint();return;
+    }
+    refresh().catch(fail); if(e.data==='local')schedule();
+  };
   async function start(){
     savedKey=!!(await DB.setting('vault'));
     showExamples=(await DB.setting('examples'))!==false;
     showHints=(await DB.setting('hints'))!==false;
     const snapshot=await DB.change();
+    try {
+      checkConnectionOrigin();
+      const token=await DB.deviceCredential();
+      if(token){request=Sync.transport(token);persistent=true;}
+    } catch {
+      // Keep learning usable even if the browser cannot restore a local credential.
+      if(await DB.setting('deviceVault')){
+        await DB.clearCredentials();
+        error='本机自动连接凭据无法恢复，请在设置中重新连接';
+      }
+    }
     ready=true;apply(snapshot);
+    if(request)schedule(800);
     if('serviceWorker' in navigator && window.isSecureContext)
       navigator.serviceWorker.register('./offline.js',{scope:'./',updateViaCache:'none'}).catch(()=>toast('离线资源未就绪，联网时可正常使用'));
   }

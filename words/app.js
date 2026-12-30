@@ -253,13 +253,16 @@
     <p>先回忆，再点单词或按 W 展开。A 记得，S 模糊，D 忘了。</p><p class="muted">模糊和忘了都会回到小池。隔 3 次其他作答或 2 分钟后再练，常规复习每天每词至多 3 次。</p>
     <a href="/study/#cet4" class="minor">查看原四级词书 ↗</a></section></aside></div>`;
   }
-  // Position the word itself, not the whole card, in the visible mobile viewport.
+  // Position the word itself, not the whole card, in the visible phone/tablet viewport.
   // Recompute the actual space beneath the card instead of estimating its height.
-  const reviewMobile=window.matchMedia('(max-width:780px)');
+  const reviewTouch=window.matchMedia('(max-width:1100px), (any-pointer:coarse)');
+  function reviewCentered(){return reviewTouch.matches||navigator.maxTouchPoints>0;}
   let reviewPositionKey='',reviewFrame=0,reviewCenter=null;
   function centerReviewWord(move,restoreY) {
+    const enabled=reviewCentered();
+    document.body.classList.toggle('review-centered',enabled);
     const region=$('.review-only'),word=region?.querySelector('.word');
-    if(!reviewMobile.matches||!region||!word)return;
+    if(!enabled||!region||!word)return;
     const viewport=window.visualViewport;
     const center=(viewport?.height||window.innerHeight)/2+(viewport?.offsetTop||0);
     const rect=word.getBoundingClientRect();
@@ -281,6 +284,7 @@
   function recenterReview() {
     cancelAnimationFrame(reviewFrame);
     reviewFrame=requestAnimationFrame(()=>{
+      document.body.classList.toggle('review-centered',reviewCentered());
       const word=$('.review-only .word');
       if(!word||view!=='today')return;
       const r=word.getBoundingClientRect();
@@ -300,11 +304,12 @@
     document.querySelectorAll('nav a').forEach(a=>a.dataset.view===view?a.setAttribute('aria-current','page'):a.removeAttribute('aria-current'));
     const keepForm=view==='settings'&&$('#connect')&&!request&&!!$('#pat')===!savedKey;
     const keepQuery=view==='words'&&$('#query')===document.activeElement;
+    document.body.classList.toggle('review-centered',reviewCentered());
     const previousScroll=window.scrollY;
     if(!keepForm&&!keepQuery) page.innerHTML=({today,words:library,stats,settings})[view]();
     status();
     const positionKey=view==='today'&&s.queue[0]?s.queue[0].key+'|'+(openKey?'shown':'hidden'):'';
-    if(positionKey&&reviewMobile.matches)centerReviewWord(positionKey!==reviewPositionKey,previousScroll);
+    if(positionKey&&reviewCentered())centerReviewWord(positionKey!==reviewPositionKey,previousScroll);
     reviewPositionKey=positionKey;
     if(view==='words')list();
     let due=C.nextRollover(Date.now());
@@ -367,12 +372,12 @@
       case 'pick-unit':showUnitPicker();break;
       case 'choose-unit':unit=b.dataset.unit;limit=60;modal.close();paint();break;
       case 'import':showImport();break;
-      case 'reveal':if(w){openKey=openKey?'':w.key;paint();if(openKey&&!reviewMobile.matches) $('.controls')?.scrollIntoView({block:'nearest'});}break;
+      case 'reveal':if(w){openKey=openKey?'':w.key;paint();if(openKey&&!reviewCentered()) $('.controls')?.scrollIntoView({block:'nearest'});}break;
       case 'rate':{
         if(!w||openKey!==w.key)return;
         const prev=w.last?.id;
         await write([C.action('review',w.key,{rating:b.dataset.rate})],'',next=>next.byKey.get(w.key)?.last?.id===prev);
-        if(!reviewMobile.matches&&$('.practice'))$('.practice').scrollIntoView({block:'nearest'});
+        if(!reviewCentered()&&$('.practice'))$('.practice').scrollIntoView({block:'nearest'});
         break;
       }
       case 'sound':
@@ -453,7 +458,7 @@
     else if(openKey)command('rate',{dataset:{rate:k}}).catch(fail);
   });
   window.addEventListener('hashchange',()=>{
-    if(modal.open)modal.close();query=unit=openKey='';limit=60;reviewPositionKey='';paint();if(view!=='today'||!reviewMobile.matches||!$('.review-only .word'))window.scrollTo(0,0);
+    if(modal.open)modal.close();query=unit=openKey='';limit=60;reviewPositionKey='';paint();if(view!=='today'||!reviewCentered()||!$('.review-only .word'))window.scrollTo(0,0);
   });
   window.addEventListener('offline',status);
   window.addEventListener('online',()=>{status();schedule(600);});

@@ -181,13 +181,19 @@ form .muted{font-size:13px}
 
 /* Keep today's review view focused on the current task. */
 .review-only{width:min(720px,100%);margin:0 auto}
-/* The word sits just above the card midpoint. Leave half a viewport below
-   it at the end of the scroll, counting the mobile navigation once. */
-.review-only:has(.prompt){
-  padding-bottom:max(0px,calc((100dvh - var(--practice-height)) / 2 - var(--word-lift) - var(--nav-space,0px)));
-}
+/* Keep the actual word centered, including after revealing the meaning.
+   JS supplies measured lead/tail space; the review card remains in normal flow. */
 .review-only .pos{min-height:1.6em}
+
 /* On tall screens, absorb any remaining space above the review. */
 body:has(.review-only .prompt){display:flex;flex-direction:column;min-height:100dvh}
 main:has(.review-only .prompt){margin-bottom:0}
 main:has(.review-only) footer{display:none}
+@media(min-width:781px){
+  .review-only:has(.prompt){padding-bottom:max(0px,calc((100dvh - var(--practice-height)) / 2 - var(--word-lift)))}
+}
+@media(max-width:780px){
+  body:has(.review-only .prompt){display:block;min-height:0;overflow-anchor:none}
+  main:has(.review-only .prompt){margin-block:0;margin-inline:auto}
+  .review-only:has(.prompt){padding-top:var(--review-lead,0px);padding-bottom:var(--review-tail,0px)}
+}

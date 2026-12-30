@@ -169,18 +169,18 @@
   }
   const tile=(n,label,sub)=>`<div><span>${label}</span><strong>${n}</strong><small>${sub}</small></div>`;
   function overview(){
-    const rate=percent(s.recall.rate), stable=percent(s.total?s.stable/s.total:null);
-    const pool=(kind,label,n)=>`<a class="pool" href="#words/${kind}"><i class="${kind}"></i>${label}<b>${n}</b><span>›</span></a>`;
-    return `<aside>
-      <section class="panel report"><div class="row"><h2>学习概况</h2><a href="#stats" class="minor">详情 ↗</a></div>
-      <div class="pair">${tile(rate,'首次正确率',s.recall.n?s.recall.correct+' / '+s.recall.n+' 词':'暂无作答')}${tile(stable,'稳定掌握率',s.total?s.stable+' / '+s.total+' 词':'暂无样本')}</div></section>
-      <section class="panel pools"><div class="row"><h2>单词池</h2><a class="minor" href="#words">共 ${s.total} 词 ↗</a></div>
-      ${pool('small','小池子',s.small)}${pool('large','大池子',s.large)}${pool('hard','顽固词',s.hard.length)}
-      </section></aside>`;
+    const done=s.recall.n, correct=s.recall.correct, first=s.firstToday;
+    const forgotten=first.filter(e=>e.rating==='D').length;
+    const hesitant=first.filter(e=>e.rating==='S').length;
+    return `<section class="panel report today-overview" aria-label="今日学习概况">
+      <div class="row"><h2>今日学习概况</h2><a href="#stats" class="minor">详情 ↗</a></div>
+      <div class="pair">${tile(done,'今日已复习','按单词去重')}${tile(percent(s.recall.rate),'首次正确率',done?correct+' / '+done+' 词':'暂无作答')}</div>
+      <p class="muted today-errors">忘了 ${forgotten} 词 · 模糊 ${hesitant} 词 · 待复习 ${s.pending} 词</p>
+      </section>`;
   }
   function today(){
     return header('考研英语二  /  '+s.today.replaceAll('-','.'),'今日复习')+
-      '<div class="review-only">'+review()+'</div>';
+      '<div class="review-only">'+review()+overview()+'</div>';
   }
   function unitOptions(){return [...new Set(s.words.flatMap(w=>[...w.units]))].sort((a,b)=>a.localeCompare(b,'zh',{numeric:true}));}
   function library() {

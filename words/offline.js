@@ -1,12 +1,13 @@
 'use strict';
 // Scope only /words/. Cache a complete version, never API responses or credentials.
-const version='shici-shell-20261230-6';
+const version='shici-shell-20261230-7';
 const paths=['/words/','/words/index.html','/words/style.css','/words/core.js','/words/sync.js',
   '/words/store.js','/words/app.js','/js/vocabulary-core.js','/words/mark.svg','/words/manifest.webmanifest',
   '/words/icon-192.png','/words/icon-512.png','/words/maskable-512.png'];
 self.addEventListener('install',event=>event.waitUntil((async()=>{
   const cache=await caches.open(version);
   await cache.addAll(paths.map(p=>new Request(p,{cache:'reload'})));
+  await self.skipWaiting();
 })()));
 self.addEventListener('activate',event=>event.waitUntil((async()=>{
   for(const name of await caches.keys()){

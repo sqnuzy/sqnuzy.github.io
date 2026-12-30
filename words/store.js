@@ -71,6 +71,32 @@
     try {return new TextDecoder().decode(await subtle.decrypt(options,key,box.data));}
     catch {throw Error('解锁口令不正确，或本机凭据已损坏');}
   }
-  root.WordStore={setting,change,vault};
+  // On a trusted personal device, optionally retain an origin-bound encryption key
+  // in IndexedDB. It cannot be exported as raw key material. The token is never
+  // stored in plain text, localStorage, a URL, an export or a repository.
+  // Automatic unlock is convenient, but is not protection against same-origin
+  // scripts or someone with access to the unlocked browser profile.
+  async function deviceCredential(token) {
+    const name='deviceVault', enc=new TextEncoder(), subtle=crypto.subtle;
+    const aad=enc.encode(root.WordSync.repo+'|device-v1');
+    if(token===undefined) {
+      const box=await setting(name);
+      if(!box)return null;
+      if(box.version!==1||!box.key||!box.iv||!box.data)throw Error('本机自动连接凭据无法读取');
+      return new TextDecoder().decode(await subtle.decrypt({name:'AES-GCM',iv:box.iv,additionalData:aad},box.key,box.data));
+    }
+    const key=await subtle.generateKey({name:'AES-GCM',length:256},false,['encrypt','decrypt']);
+    const iv=crypto.getRandomValues(new Uint8Array(12));
+    const data=await subtle.encrypt({name:'AES-GCM',iv,additionalData:aad},key,enc.encode(token));
+    await setting(name,{version:1,key,iv,data});
+  }
+  function clearCredentials(eraseLegacy=false) {
+    return transaction(['settings'],'readwrite',(tx)=>{
+      const prefs=tx.objectStore('settings');
+      prefs.delete('deviceVault');
+      if(eraseLegacy)prefs.delete('vault');
+    });
+  }
+  root.WordStore={setting,change,vault,deviceCredential,clearCredentials};
 })(globalThis);
 

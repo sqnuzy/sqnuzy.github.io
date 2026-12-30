@@ -6,6 +6,11 @@
   const {reviewDay:day, addDays, nextRollover} = calendar;
   const intervals=[1,3,7,15,30,60];
   const fields=['pos','meaning','ipa','phrase','example','translation','compare','hint'];
+  // Reserved v1 undo targets are ignored by older clients. No existing score
+  // is undone, and all devices can still merge the same version-1 event log.
+  const familiarOn='shici-familiar-v1', familiarOff='shici-unfamiliar-v1';
+  const familiarFlag=e=>e.type==='undo'&&(e.target===familiarOn||e.target===familiarOff);
+  const familiarAction=(key,enabled,now=Date.now())=>action('undo',key,{target:enabled?familiarOn:familiarOff},now);
   const keyOf = s => String(s??'').normalize('NFKC').replace(/[’‘]/g,"'").trim().replace(/\s+/g,' ').toLowerCase();
   const text = s => String(s??'').trim();
   const validKey = k => typeof k==='string' && k===keyOf(k) && /^[a-z][a-z' .-]{0,99}$/.test(k);
@@ -86,7 +91,7 @@
       if (states.has(key)||fresh.has(key)) duplicates.add(key); else fresh.add(key);
       if (seen.has(sign)) continue;
       const state=states.get(key);
-      if (e.marks && state?.pool==='large' && (state.paper.get(e.paper)||0)<e.marks) returned.add(key);
+      if (e.marks && (state?.pool==='large'||state?.familiar) && (state.paper.get(e.paper)||0)<e.marks) returned.add(key);
       seen.add(sign); out.push(e);
     }
     return {events:out,added:fresh.size,duplicates:duplicates.size,returned:returned.size};
@@ -129,18 +134,26 @@
   }
   function build(events,now=Date.now()) {
     const today=day(now);
-    const byKey=new Map(), undone=new Set(events.filter(e=>e.type==='undo').map(e=>e.key+'#'+e.target));
-    const history=[], withDay=new Map(), paperDates=paperFirstDue(events);
+    const byKey=new Map(), undone=new Set(events.filter(e=>e.type==='undo'&&!familiarFlag(e)).map(e=>e.key+'#'+e.target));
+    const history=[], familiarHistory=[], withDay=new Map(), paperDates=paperFirstDue(events);
     for (const e of events) {
-      if (e.type==='undo'||(e.type==='review' && undone.has(e.key+'#'+e.id))) continue;
+      if ((e.type==='undo'&&!familiarFlag(e))||(e.type==='review' && undone.has(e.key+'#'+e.id))) continue;
       const d=day(e.at);
       let w=byKey.get(e.key);
       if (!w) {
         if (e.type!=='add'&&e.type!=='edit') throw Error('复习记录缺少单词，请先恢复完整备份');
         w={key:e.key,word:e.word,added:d,units:new Set(),sources:new Set(),paper:new Map(),
           pool:'small',step:-1,due:d,streak:0,firstDay:null,first:new Map(),miss:new Set(),
-          log:[],marks:0,times:0,retry:false,extra:false,score:0};
+          log:[],marks:0,times:0,retry:false,extra:false,score:0,familiar:false,familiarDay:null};
         byKey.set(e.key,w);
+      }
+      if (familiarFlag(e)) {
+        w.familiar=e.target===familiarOn;
+        w.familiarDay=w.familiar?d:null;
+        w.retry=false;w.extra=false;
+        if (!w.familiar) { w.due=d;w.paperDue=null;w.extra=d===today; }
+        familiarHistory.push(e);
+        continue;
       }
       if (e.type==='add'||e.type==='edit') {
         if (e.unit) w.units.add(e.unit);
@@ -150,7 +163,7 @@
           w[f]=w[f]?w[f]+'；'+e[f]:e[f];
         const old=w.paper.get(e.paper)||0;
         if (e.marks>old) {
-          w.marks+=e.marks-old; w.paper.set(e.paper,e.marks);
+          w.marks+=e.marks-old; w.paper.set(e.paper,e.marks);w.familiar=false;w.familiarDay=null;
           w.pool='small';w.streak=0;w.step=-1;w.due=paperDates.get(e.id)||d;w.paperDue=w.due;
         }
         continue;
@@ -168,6 +181,7 @@
         }
       }
       if (!correct) {
+        w.familiar=false;w.familiarDay=null;
         w.streak=0; w.step=-1;
         if (e.rating==='D'&&!w.miss.has(d)) {w.miss.add(d);w.score++;}
       }
@@ -183,6 +197,7 @@
     const firstToday=withDay.get(today)||[];
     const waiting=[],queue=[],future=[],fresh=[];
     for (const w of words) {
+      if (w.familiar) {w.stable=false;w.hard=false;w.status='已标熟';continue;}
       w.stable=w.streak>=3 && addDays(w.firstDay,7)<=w.lastDay;
       w.hard=w.score>=3 && !w.stable;
       w.status=w.stable?'稳定掌握':w.hard?'反复遗忘':w.pool==='large'?'暂时掌握':!w.log.length&&!w.marks?'未学习':'尚未掌握';
@@ -210,19 +225,20 @@
     future.sort((a,b)=>mix(a.key)-mix(b.key)||cmp(a.key,b.key));
     waiting.sort((a,b)=>a.readyAt-b.readyAt);
     const stable=words.filter(w=>w.stable).length;
-    const small=words.filter(w=>w.pool==='small').length;
+    const small=words.filter(w=>!w.familiar&&w.pool==='small').length;
+    const familiar=words.filter(w=>w.familiar).length;
     const hard=words.filter(w=>w.hard).sort((a,b)=>b.score-a.score||cmp(a.key,b.key));
     const recall=fraction(firstToday.filter(e=>e.rating==='A').length,firstToday.length);
     return {today,words,byKey,queue,waiting,future,deferred,history,firstToday,withDay,
-      stable,small,large:words.length-small,hard,recall,total:words.length,pending:queue.length+waiting.length};
+      stable,small,large:words.length-small-familiar,familiar,familiarToday:words.filter(w=>w.familiarDay===today).length,familiarHistory,hard,recall,total:words.length,pending:queue.length+waiting.length};
   }
   function summary(events,now=Date.now()){
     const s=build(events,now), units=new Map();
     let wrong=0, converted=0;
     for (const w of s.words) {
       for (const unit of w.units.size?w.units:['未分组']) {
-        const u=units.get(unit)||{unit,total:0,stable:0,small:0};
-        u.total++; if (w.stable) u.stable++; if (w.pool==='small') u.small++;
+        const u=units.get(unit)||{unit,total:0,stable:0,small:0,familiar:0};
+        u.total++; if (w.familiar) u.familiar++; else {if (w.stable) u.stable++; if (w.pool==='small') u.small++;}
         units.set(unit,u);
       }
       const answers=[...w.first.values()];
@@ -237,18 +253,18 @@
     });
     return {format:'shici-summary-v1',test_only:false,updated_at:new Date(now).toISOString(),
       study_day:s.today,timezone:'Asia/Shanghai 05:00',event_count:events.length,
-      total:s.total,studied:s.words.filter(w=>w.log.length).length,small:s.small,large:s.large,
+      total:s.total,studied:s.words.filter(w=>w.log.length).length,small:s.small,large:s.large,familiar:s.familiar,today_marked_familiar:s.familiarToday,
       stable:s.stable,stable_rate:fraction(s.stable,s.total).rate,temporary:s.large-s.stable,
-      unlearned:s.words.filter(w=>!w.log.length&&!w.marks).length,stubborn_count:s.hard.length,
+      unlearned:s.words.filter(w=>!w.familiar&&!w.log.length&&!w.marks).length,stubborn_count:s.hard.length,
       added_today:s.words.filter(w=>w.added===s.today).length,today_reviewed:s.recall.n,
       first_recall_correct:s.recall.correct,first_recall_rate:s.recall.rate,
       forgotten_words:s.firstToday.filter(e=>e.rating==='D').map(e=>e.key),
       hesitant_words:s.firstToday.filter(e=>e.rating==='S').map(e=>e.key),
       remaining:s.pending,deferred_new:s.deferred.length,conversion:fraction(converted,wrong),
-      due_tomorrow:s.words.filter(w=>w.due===addDays(s.today,1)).length,
+      due_tomorrow:s.words.filter(w=>!w.familiar&&w.due===addDays(s.today,1)).length,
       stubborn:s.hard.map(w=>({word:w.word,days:w.miss.size,last:[...w.miss].at(-1),score:w.score})),
       units:[...units.values()],recent};
   }
-  return {fields,day,addDays,nextRollover,parse,additions,action,merge,encode,decode,build,summary,keyOf};
+  return {fields,day,addDays,nextRollover,parse,additions,action,familiarAction,merge,encode,decode,build,summary,keyOf};
 });
 

@@ -145,7 +145,8 @@
     const total=done+s.queue.filter(x=>!x.times).length+s.waiting.filter(x=>!x.times).length;
     const left=s.pending, count=total?(done+'/'+total):'尚未开始';
     const last=s.history.at(-1);
-    const undo=last&&C.day(last.at)===s.today?button('undo',icon('undo')+'撤销','plain'):'';
+    const mark=s.familiarHistory.at(-1), undoMark=mark&&C.day(mark.at)===s.today&&s.byKey.get(mark.key)?.familiar&&(!last||mark.at>=last.at);
+    const undo=undoMark?button('undo-familiar','撤销标熟','plain','data-key="'+escape(mark.key)+'"'):last&&C.day(last.at)===s.today?button('undo',icon('undo')+'撤销','plain'):'';
     let inner='';
     if(!s.total) inner=empty('从第一个生词开始','粘贴单词和释义，或从私有仓库取回已有进度。',button('import','导入生词','primary')+(request?button('sync','同步词库'):'<a class="btn" href="#settings">连接仓库</a>'));
     else if(!w)inner=empty(s.waiting.length?'稍后再回忆':'今天的复习完成了',s.waiting.length?
@@ -155,7 +156,7 @@
     else {
       const shown=w.key===openKey;
       inner=`<div class="prompt">
-        <div class="subtitle">${escape([...w.units].join(' · ')||'考研英语二')} · ${w.retry?'当日巩固':w.hard?'顽固词':!w.log.length?'新词':'复习'}</div>
+        <div class="review-meta"><div class="subtitle">${escape([...w.units].join(' · ')||'考研英语二')} · ${w.retry?'当日巩固':w.hard?'顽固词':!w.log.length?'新词':'复习'}</div>${button('familiar','标熟','familiar-action','data-key="'+escape(w.key)+'" aria-label="标熟，不再复习 '+escape(w.word)+'"')}</div>
         <div class="wordline">${button('reveal',escape(w.word),'word','aria-label="切换释义 '+escape(w.word)+'" aria-expanded="'+shown+'"')}</div>
         <div class="pos">${escape(w.pos||'')}</div>
         ${shown?answer(w):'<p class="muted">先回忆中文释义，再核对答案</p>'}
@@ -176,6 +177,7 @@
       <div class="row"><h2>今日学习概况</h2><a href="#stats" class="minor">详情 ↗</a></div>
       <div class="pair">${tile(done,'今日已复习','按单词去重')}${tile(percent(s.recall.rate),'首次正确率',done?correct+' / '+done+' 词':'暂无作答')}</div>
       <p class="muted today-errors">忘了 ${forgotten} 词 · 模糊 ${hesitant} 词 · 待复习 ${s.pending} 词</p>
+      <p class="muted today-errors">今日标熟 ${s.familiarToday} 词 · <a href="#words/familiar" class="minor">熟词池 ${s.familiar} 词 ↗</a></p>
       </section>`;
   }
   function today(){
@@ -184,7 +186,7 @@
   }
   function unitOptions(){return [...new Set(s.words.flatMap(w=>[...w.units]))].sort((a,b)=>a.localeCompare(b,'zh',{numeric:true}));}
   function library() {
-    const tabs=[['all','全部'],['small','小池子'],['large','大池子'],['hard','顽固词'],['stable','稳定掌握']];
+    const tabs=[['all','全部'],['small','小池子'],['large','大池子'],['familiar','熟词池 '+s.familiar],['hard','顽固词'],['stable','稳定掌握']];
     return header('考研英语二  /  '+s.total+' 词','单词池',button('export','导出备份','plain'))+
       `<section class="panel pad"><div class="filters">${tabs.map(([k,label])=>'<a href="#words/'+k+'" class="'+(k===filter?'on':'')+'">'+label+'</a>').join('')}</div>
         <div class="search"><input type="search" id="query" autocomplete="off" placeholder="搜索英文或中文释义" aria-label="搜索" value="${escape(query)}">
@@ -192,18 +194,18 @@
         <div id="listing"></div></section>`;
   }
   function filtered(){
-    return s.words.filter(w=>(filter==='all'||filter===w.pool||w[filter])&&(!unit||w.units.has(unit))&&
+    return s.words.filter(w=>(filter==='all'||(filter==='familiar'?w.familiar:!w.familiar&&(filter===w.pool||w[filter])))&&(!unit||w.units.has(unit))&&
       (w.key+' '+w.meaning.toLowerCase()).includes(C.keyOf(query))).sort((a,b)=>b.score-a.score||a.key.localeCompare(b.key));
   }
   function list(){
     const items=filtered();
     $('#listing').innerHTML=`<div class="row"><p class="muted">找到 ${items.length} 个词</p>
-      ${items.some(w=>!w.times)?button('practice','练习这组词','plain'):''}</div>`+
+      ${items.some(w=>!w.times&&!w.familiar)?button('practice','练习这组词','plain'):''}</div>`+
       items.slice(0,limit).map(w=>`<details class="item"><summary><span><b>${escape(w.word)}</b> <small>${escape(w.pos)}</small></span><span class="tag">${w.status}</span></summary>
-      ${answer(w)}<p>${escape([...w.sources,...w.units].join(' · '))}</p><p class="muted">下次 ${w.due} · 遗忘 ${w.miss.size} 天 · 纸质标记 ${w.marks} 次</p>
+      ${answer(w)}<p>${escape([...w.sources,...w.units].join(' · '))}</p><p class="muted">${w.familiar?'已标熟 · 暂停复习':'下次 '+w.due} · 遗忘 ${w.miss.size} 天 · 纸质标记 ${w.marks} 次</p>
       <p class="muted">导入于 ${w.added} · 复习 ${w.log.length} 次${w.miss.size?' · 最近遗忘 '+[...w.miss].at(-1):''}</p>
       <div class="log">${w.log.slice().reverse().map(e=>'<span>'+stamp(e.at)+' '+choices[e.rating]+'</span>').join('')}</div>
-      ${button('edit','修改释义','plain','data-key="'+escape(w.key)+'"')}</details>`).join('')+
+      <div class="actions">${button('edit','修改释义','plain','data-key="'+escape(w.key)+'"')}${button(w.familiar?'unfamiliar':'familiar',w.familiar?'移回复习':'标熟','plain','data-key="'+escape(w.key)+'"')}</div></details>`).join('')+
       (items.length>limit?button('more','显示更多','plain'):'')+
       (!items.length?'<p class="blank">暂无符合条件的单词</p>':'');
   }
@@ -221,14 +223,14 @@
       <p>新词正确 ${split(today.new_words)}</p><p>旧词正确 ${split(today.old_words)}</p>
       <p class="muted">忘了 ${today.forgotten} 词 · 模糊 ${info.hesitant_words.length} 词</p>
       </section><section class="panel pad"><h2>记忆分布</h2>
-      <p>稳定掌握 <b>${s.stable}</b> · 暂时掌握 <b>${info.temporary}</b></p>
+      <p>稳定掌握 <b>${s.stable}</b> · 暂时掌握 <b>${info.temporary}</b> · 已标熟 <b>${s.familiar}</b></p>
       <p class="muted">稳定掌握要求至少连续 3 个复习日首答正确，且跨度不少于 7 天。</p>
       <p>明日到期 <b>${info.due_tomorrow}</b> 词</p></section>
       <section class="panel pad"><h2>顽固词 · ${s.hard.length}</h2>
       <p class="muted">${escape(s.hard.slice(0,8).map(w=>w.word).join('、')||'累计多个复习日遗忘的单词会出现在这里。')}</p>
       <a href="#words/hard" class="minor">查看专项 ↗</a></section></aside></div>
       <section class="panel pad units"><h2>单元掌握情况</h2>
-      ${info.units.length?[...info.units].sort((a,b)=>a.unit.localeCompare(b.unit,'zh',{numeric:true})).map(u=>'<div class="row"><b>'+escape(u.unit)+'</b><span>稳定 '+u.stable+' / '+u.total+' 词 · 小池 '+u.small+'</span></div>').join(''):'<p class="muted">导入单词时可以指定红宝书单元。</p>'}</section>`;
+      ${info.units.length?[...info.units].sort((a,b)=>a.unit.localeCompare(b.unit,'zh',{numeric:true})).map(u=>'<div class="row"><b>'+escape(u.unit)+'</b><span>稳定 '+u.stable+' / '+u.total+' 词 · 小池 '+u.small+' · 熟词 '+u.familiar+'</span></div>').join(''):'<p class="muted">导入单词时可以指定红宝书单元。</p>'}</section>`;
   }
   function settings() {
     return header('考研英语二  /  数据管理','设置')+`<div class="dashboard">
@@ -250,7 +252,7 @@
     </section><section class="panel pad"><h2>复习方式</h2>
     <label class="inline"><input type="checkbox" id="examples" ${showExamples?'checked':''}> 显示例句和译文</label>
     <label class="inline"><input type="checkbox" id="hints" ${showHints?'checked':''}> 显示助记</label>
-    <p>先回忆，再点单词或按 W 展开。A 记得，S 模糊，D 忘了。</p><p class="muted">模糊和忘了都会回到小池。隔 3 次其他作答或 2 分钟后再练，常规复习每天每词至多 3 次。</p>
+    <p>先回忆，再点单词或按 W 展开。A 记得，S 模糊，D 忘了。</p><p class="muted">标熟的词进入独立熟词池，暂停每日复习；可随时移回。标熟不计入首次正确率。模糊和忘了都会回到小池。隔 3 次其他作答或 2 分钟后再练，常规复习每天每词至多 3 次。</p>
     <a href="/study/#cet4" class="minor">查看原四级词书 ↗</a></section></aside></div>`;
   }
   // Position the word itself, not the whole card, in the visible phone/tablet viewport.
@@ -300,7 +302,7 @@
     clearTimeout(wake);
     const route=location.hash.slice(1).split('/');
     view=['today','words','stats','settings'].includes(route[0])?route[0]:'today';
-    filter=['small','large','hard','stable'].includes(route[1])?route[1]:'all';
+    filter=['small','large','hard','stable','familiar'].includes(route[1])?route[1]:'all';
     document.querySelectorAll('nav a').forEach(a=>a.dataset.view===view?a.setAttribute('aria-current','page'):a.removeAttribute('aria-current'));
     const keepForm=view==='settings'&&$('#connect')&&!request&&!!$('#pat')===!savedKey;
     const keepQuery=view==='words'&&$('#query')===document.activeElement;
@@ -386,13 +388,19 @@
         const speech=new SpeechSynthesisUtterance(w.word);speech.lang='en-US';speech.rate=0.88;
         speech.onerror=e=>{if(!['canceled','interrupted'].includes(e.error))toast('无法朗读，请检查英文语音包');};
         speechSynthesis.speak(speech);break;
+      case 'familiar': case 'unfamiliar': case 'undo-familiar':{
+        const item=s.byKey.get(b?.dataset.key), enabled=act==='familiar';
+        if(!item||item.familiar===enabled)return;
+        await write([C.familiarAction(item.key,enabled)],enabled?'已移入熟词池，不再安排复习':'已移回复习池',next=>next.byKey.has(item.key)&&next.byKey.get(item.key).familiar===!enabled);
+        break;
+      }
       case 'undo':{
         const last=s.history.at(-1);
         if(last&&C.day(last.at)===s.today)await write([C.action('undo',last.key,{target:last.id})],'已撤销上次评分');
         break;
       }
       case 'extra': case 'practice':{
-        const list=act==='extra'?[...s.deferred,...s.future].slice(0,10):filtered().filter(w=>!w.times).slice(0,30);
+        const list=act==='extra'?[...s.deferred,...s.future].slice(0,10):filtered().filter(w=>!w.times&&!w.familiar).slice(0,30);
         const changes=list.filter(x=>!x.extra).map(x=>C.action('extra',x.key));
         if(changes.length) await write(changes,'已优先安排 '+changes.length+' 个词');
         location.hash='today';break;

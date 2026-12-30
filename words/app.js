@@ -253,6 +253,44 @@
     <p>先回忆，再点单词或按 W 展开。A 记得，S 模糊，D 忘了。</p><p class="muted">模糊和忘了都会回到小池。隔 3 次其他作答或 2 分钟后再练，常规复习每天每词至多 3 次。</p>
     <a href="/study/#cet4" class="minor">查看原四级词书 ↗</a></section></aside></div>`;
   }
+  // Position the word itself, not the whole card, in the visible mobile viewport.
+  // Recompute the actual space beneath the card instead of estimating its height.
+  const reviewMobile=window.matchMedia('(max-width:780px)');
+  let reviewPositionKey='',reviewFrame=0,reviewCenter=null;
+  function centerReviewWord(move,restoreY) {
+    const region=$('.review-only'),word=region?.querySelector('.word');
+    if(!reviewMobile.matches||!region||!word)return;
+    const viewport=window.visualViewport;
+    const center=(viewport?.height||window.innerHeight)/2+(viewport?.offsetTop||0);
+    const rect=word.getBoundingClientRect();
+    const docY=rect.top+rect.height/2+window.scrollY;
+    const lead=parseFloat(region.style.getPropertyValue('--review-lead'))||0;
+    const nextLead=Math.max(0,Math.ceil(center-(docY-lead)));
+    region.style.setProperty('--review-lead',nextLead+'px');
+    region.style.setProperty('--review-tail','0px');
+    const adjusted=word.getBoundingClientRect();
+    const target=Math.max(0,Math.round(window.scrollY+adjusted.top+adjusted.height/2-center));
+    const bottom=document.body.getBoundingClientRect().bottom+window.scrollY;
+    // body bottom includes its reserved space for the fixed navigation.
+    const tail=Math.max(0,Math.ceil(target+document.documentElement.clientHeight-bottom)+2);
+    region.style.setProperty('--review-tail',tail+'px');
+    reviewCenter=center;
+    if(move)window.scrollTo({top:target,behavior:'instant'});
+    else if(Number.isFinite(restoreY)&&Math.abs(window.scrollY-restoreY)>1)window.scrollTo({top:restoreY,behavior:'instant'});
+  }
+  function recenterReview() {
+    cancelAnimationFrame(reviewFrame);
+    reviewFrame=requestAnimationFrame(()=>{
+      const word=$('.review-only .word');
+      if(!word||view!=='today')return;
+      const r=word.getBoundingClientRect();
+      // If the learner is deliberately reading a long revealed answer, don't fight their scroll.
+      const near=reviewCenter===null||Math.abs(r.top+r.height/2-reviewCenter)<60;
+      centerReviewWord(near);
+    });
+  }
+  window.addEventListener('resize',recenterReview);
+  window.visualViewport?.addEventListener('resize',recenterReview);
   function paint(){
     if(!ready)return;
     clearTimeout(wake);
@@ -262,9 +300,13 @@
     document.querySelectorAll('nav a').forEach(a=>a.dataset.view===view?a.setAttribute('aria-current','page'):a.removeAttribute('aria-current'));
     const keepForm=view==='settings'&&$('#connect')&&!request&&!!$('#pat')===!savedKey;
     const keepQuery=view==='words'&&$('#query')===document.activeElement;
+    const previousScroll=window.scrollY;
     if(!keepForm&&!keepQuery) page.innerHTML=({today,words:library,stats,settings})[view]();
-    if(view==='words')list();
     status();
+    const positionKey=view==='today'&&s.queue[0]?s.queue[0].key+'|'+(openKey?'shown':'hidden'):'';
+    if(positionKey&&reviewMobile.matches)centerReviewWord(positionKey!==reviewPositionKey,previousScroll);
+    reviewPositionKey=positionKey;
+    if(view==='words')list();
     let due=C.nextRollover(Date.now());
     if(s.waiting.length)due=Math.min(due,s.waiting[0].readyAt);
     wake=setTimeout(()=>{
@@ -325,12 +367,12 @@
       case 'pick-unit':showUnitPicker();break;
       case 'choose-unit':unit=b.dataset.unit;limit=60;modal.close();paint();break;
       case 'import':showImport();break;
-      case 'reveal':if(w){openKey=openKey?'':w.key;paint();if(openKey) $('.controls')?.scrollIntoView({block:'nearest'});}break;
+      case 'reveal':if(w){openKey=openKey?'':w.key;paint();if(openKey&&!reviewMobile.matches) $('.controls')?.scrollIntoView({block:'nearest'});}break;
       case 'rate':{
         if(!w||openKey!==w.key)return;
         const prev=w.last?.id;
         await write([C.action('review',w.key,{rating:b.dataset.rate})],'',next=>next.byKey.get(w.key)?.last?.id===prev);
-        if($('.practice'))$('.practice').scrollIntoView({block:'nearest'});
+        if(!reviewMobile.matches&&$('.practice'))$('.practice').scrollIntoView({block:'nearest'});
         break;
       }
       case 'sound':
@@ -411,7 +453,7 @@
     else if(openKey)command('rate',{dataset:{rate:k}}).catch(fail);
   });
   window.addEventListener('hashchange',()=>{
-    if(modal.open)modal.close();query=unit=openKey='';limit=60;paint();window.scrollTo(0,0);
+    if(modal.open)modal.close();query=unit=openKey='';limit=60;reviewPositionKey='';paint();if(view!=='today'||!reviewMobile.matches||!$('.review-only .word'))window.scrollTo(0,0);
   });
   window.addEventListener('offline',status);
   window.addEventListener('online',()=>{status();schedule(600);});

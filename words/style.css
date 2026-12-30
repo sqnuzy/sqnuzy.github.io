@@ -52,7 +52,8 @@ h2{font-size:18px;line-height:1.45}
 aside{display:flex;flex-direction:column;gap:20px;min-width:0}
 .panel,dialog{background:var(--card);border-radius:22px;box-shadow:var(--shadow);border:1px solid var(--line);min-width:0;color:var(--ink)}
 .panel{padding:26px 28px}
-.practice{display:flex;flex-direction:column;padding:26px 32px 30px;min-height:495px}
+.review-only{--practice-height:495px;--word-lift:21px}
+.practice{display:flex;flex-direction:column;padding:26px 32px 30px;min-height:var(--practice-height)}
 .practice>.row{min-height:44px}
 .subhead{font-size:14px;font-weight:650}
 .subhead b{font-size:13px;color:var(--muted);margin-left:6px;font-weight:500}
@@ -133,10 +134,11 @@ form .muted{font-size:13px}
 #notice{padding:12px 18px;background:var(--redbg);border-radius:12px}
 #toast{position:fixed;bottom:24px;left:50%;transform:translateX(-50%);padding:11px 20px;width:max-content;max-width:90%;background:var(--ink);color:var(--bg);border-radius:12px;font-size:14px;z-index:5;pointer-events:none}
 @media(max-width:940px){
+  .review-only{--word-lift:19px}
   nav{gap:18px}nav svg{display:none}.tools{gap:10px}.panel{padding:20px}.dashboard{gap:14px}
 }
 @media(max-width:780px){
-  body{padding-bottom:calc(72px + env(safe-area-inset-bottom))}
+  body{--nav-space:calc(72px + env(safe-area-inset-bottom));padding-bottom:var(--nav-space)}
   .wrap{width:92%}.bar{min-height:65px}.brand{font-size:19px;gap:6px}.brand svg{width:31px}
   nav{position:fixed;inset:auto 0 0;background:var(--card);border-top:1px solid var(--line);z-index:4;gap:0;padding-bottom:env(safe-area-inset-bottom)}
   nav a{flex:1;flex-direction:column;justify-content:center;font-size:12px;min-height:64px;gap:3px}
@@ -144,7 +146,8 @@ form .muted{font-size:13px}
   .tools{gap:8px}.tools .primary{font-size:13px;min-height:39px;padding:8px 12px;gap:4px}
   .tools .icon{width:32px}.connection{font-size:12px;gap:4px}
   .heading{padding:22px 2px 16px}.eyebrow{margin-bottom:5px;font-size:12px}
-  .dashboard{grid-template-columns:minmax(0,1fr)}.panel{border-radius:18px}.practice{min-height:clamp(385px,56dvh,460px);padding:14px 18px 20px}
+  .review-only{--practice-height:clamp(385px,56dvh,460px);--word-lift:24px}
+  .dashboard{grid-template-columns:minmax(0,1fr)}.panel{border-radius:18px}.practice{padding:14px 18px 20px}
   .report,.pools{padding:20px}.pair{margin-top:13px}.pair strong{font-size:26px}
   .art{width:140px;margin-bottom:10px}.empty h2{font-size:21px}.empty p{max-width:24em;font-size:13px}
   .practice .row{gap:2px}.tag{font-size:12px;padding:4px 9px}.subhead,.subhead b,.plain{font-size:13px}
@@ -178,4 +181,13 @@ form .muted{font-size:13px}
 
 /* Keep today's review view focused on the current task. */
 .review-only{width:min(720px,100%);margin:0 auto}
+/* The word sits just above the card midpoint. Leave half a viewport below
+   it at the end of the scroll, counting the mobile navigation once. */
+.review-only:has(.prompt){
+  padding-bottom:max(0px,calc((100dvh - var(--practice-height)) / 2 - var(--word-lift) - var(--nav-space,0px)));
+}
+.review-only .pos{min-height:1.6em}
+/* On tall screens, absorb any remaining space above the review. */
+body:has(.review-only .prompt){display:flex;flex-direction:column;min-height:100dvh}
+main:has(.review-only .prompt){margin-bottom:0}
 main:has(.review-only) footer{display:none}

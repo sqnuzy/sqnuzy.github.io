@@ -107,7 +107,7 @@
     const add = (path, obj) => tree.push({path,mode:'100644',type:'blob',
       content: JSON.stringify(obj,null,path==='summary.json'?2:0)+'\n'});
     for (const path of months) add(path,core.encode(rows.filter(e=>eventPath(e)===path)));
-    if (!months.size && !remote.pending?.length && remote.summary && remote.summary.study_day === core.day(now)) return [];
+    if (!months.size && !remote.pending?.length && remote.summary && remote.summary.study_day === core.day(now) && remote.summary.schedule_version===core.scheduleVersion) return [];
     if (remote.example) {
       const path = 'fixtures/initial-read-test.json';
       if (remote.files.has(path) && remote.files.get(path).sha!==testSha) throw Error('原测试文件的备份路径已被占用');

@@ -192,7 +192,7 @@
   }
   function unitOptions(){return [...new Set(s.words.flatMap(w=>[...w.units]))].sort((a,b)=>a.localeCompare(b,'zh',{numeric:true}));}
   function library() {
-    const tabs=[['large','大池子'],['familiar','熟词池 '+s.familiar],['hard','顽固词']];
+    const tabs=[['large','大池子'],['small','小池子'],['familiar','熟词池 '+s.familiar],['hard','顽固词']];
     return header('考研英语二  /  '+s.total+' 词','单词池',button('export','导出备份','plain'))+
       `<section class="panel pad"><div class="filters">${tabs.map(([k,label])=>'<a href="#words/'+k+'" class="'+(k===filter?'on':'')+'">'+label+'</a>').join('')}</div>
         <div class="search"><input type="search" id="query" autocomplete="off" placeholder="搜索英文或中文释义" aria-label="搜索" value="${escape(query)}">
@@ -200,7 +200,7 @@
         <div id="listing"></div></section>`;
   }
   function filtered(){
-    return s.words.filter(w=>(filter==='familiar'?w.familiar:!w.familiar&&(filter==='hard'?w.hard:w.pool==='large'))&&(!unit||w.units.has(unit))&&
+    return s.words.filter(w=>(filter==='familiar'?w.familiar:!w.familiar&&(filter==='hard'?w.hard:w.pool===filter))&&(!unit||w.units.has(unit))&&
       (w.key+' '+w.meaning.toLowerCase()).includes(C.keyOf(query))).sort((a,b)=>b.score-a.score||a.key.localeCompare(b.key));
   }
   function list(){
@@ -312,7 +312,7 @@
     clearTimeout(wake);
     const route=location.hash.slice(1).split('/');
     view=['today','words','stats','settings'].includes(route[0])?route[0]:'today';
-    filter=['large','hard','familiar'].includes(route[1])?route[1]:'large';
+    filter=['large','small','hard','familiar'].includes(route[1])?route[1]:'large';
     document.querySelectorAll('nav a').forEach(a=>a.dataset.view===view?a.setAttribute('aria-current','page'):a.removeAttribute('aria-current'));
     const keepForm=view==='settings'&&$('#connect')&&!request&&!!$('#pat')===!savedKey;
     const keepQuery=view==='words'&&$('#query')===document.activeElement;

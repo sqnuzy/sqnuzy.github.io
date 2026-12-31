@@ -5,7 +5,7 @@
   'use strict';
   const {reviewDay:day, addDays, nextRollover} = calendar;
   const intervals=[1,3,7,15,30,60];
-  const scheduleVersion='paper-calendar-v2';
+  const scheduleVersion='paper-calendar-v3';
   // Checkpoints are offsets from the original learning/relearning date, not cumulative delays.
   function nextCheckpoint(anchor, reviewed) {
     return intervals.map(gap=>addDays(anchor,gap)).find(d=>d>reviewed)||addDays(reviewed,60);
@@ -137,6 +137,42 @@
     }
     return due;
   }
+  // Each cohort is evaluated on the very next study day. A later success
+  // cannot change a first response, and missing tests stay out of the rate.
+  function retention(byKey,withDay,date) {
+    const yesterday=addDays(date,-1);
+    let total=0, tested=0, correct=0, recovered=0, retested=0, retained=0;
+    for (const first of withDay.get(yesterday)||[]) {
+      if (first.rating==='A') continue;
+      total++;
+      const w=byKey.get(first.key), answer=w.first.get(date);
+      if (answer) {tested++; if(answer==='A')correct++;}
+      if (w.ends.get(yesterday)!=='A')continue;
+      recovered++;
+      if (answer) {retested++; if(answer==='A')retained++;}
+    }
+    return {date, ...fraction(retained,retested), total:recovered, pending:recovered-retested,
+      all:{...fraction(correct,tested),total,pending:total-tested}};
+  }
+  function workload(due,previous) {
+    const weak=previous.length>=20 && previous.filter(e=>e.rating==='A').length/previous.length<.70;
+    const size=due>=120||weak?20:due>=60?25:30;
+    const cap=due>=120?0:due>=80?10:due>=40?25:60;
+    return {due,size,weak,limit:weak?Math.min(cap,10):cap};
+  }
+  // First two misses use distinct intervening words. Time only unlocks a
+  // short tail with no other cards. Third miss is a single evening recall.
+  function retryDetails(w,history,today) {
+    w.evening=w.times===3;
+    w.spacing=w.evening?0:w.times===1?15:30;
+    const intervening=new Set();
+    for(let i=w.lastIndex+1;i<history.length&&intervening.size<w.spacing;i++){
+      if(history[i].key!==w.key)intervening.add(history[i].key);
+    }
+    w.gap=intervening.size;
+    w.readyAt=w.last.at+(w.times===1?10:20)*60000;
+    if(w.evening) w.readyAt=Math.max(w.readyAt,Date.parse(today+'T19:00:00+08:00'));
+  }
   function build(events,now=Date.now()) {
     const today=day(now);
     const byKey=new Map(), undone=new Set(events.filter(e=>e.type==='undo'&&!familiarFlag(e)).map(e=>e.key+'#'+e.target));
@@ -148,7 +184,7 @@
       if (!w) {
         if (e.type!=='add'&&e.type!=='edit') throw Error('复习记录缺少单词，请先恢复完整备份');
         w={key:e.key,word:e.word,added:d,units:new Set(),sources:new Set(),paper:new Map(),
-          pool:'small',anchor:d,due:d,streak:0,firstDay:null,first:new Map(),miss:new Set(),
+          pool:'small',anchor:d,due:d,streak:0,firstDay:null,first:new Map(),ends:new Map(),miss:new Set(),
           log:[],marks:0,times:0,retry:false,extra:false,score:0,familiar:false,familiarDay:null};
         byKey.set(e.key,w);
       }
@@ -156,7 +192,14 @@
         w.familiar=e.target===familiarOn;
         w.familiarDay=w.familiar?d:null;
         w.retry=false;w.extra=false;
-        if (!w.familiar) { w.anchor=d;w.due=d;w.paperDue=null;w.extra=d===today;w.streak=0; }
+        if (!w.familiar) {
+          if (w.lastDay===d&&w.last.rating!=='A') {
+            // Undoing a "familiar" tap must not bypass a spacing or evening wait.
+            w.retry=d===today&&w.times<=3;
+          } else {
+            w.anchor=d;w.due=d;w.paperDue=null;w.extra=d===today;w.streak=0;
+          }
+        }
         familiarHistory.push(e);
         continue;
       }
@@ -176,7 +219,10 @@
       }
       if (e.type==='extra') {w.extra=d===today;continue;}
       const correct=e.rating==='A', first=!w.first.has(d);
+      w.ends.set(d,e.rating);
       if (first) {
+        // A deferred ordinary word starts its clock on the first real attempt.
+        if (!w.log.length&&!w.marks) w.anchor=d;
         w.first.set(d,e.rating);
         if (!withDay.has(d)) withDay.set(d,[]);
         withDay.get(d).push(e);
@@ -196,51 +242,64 @@
       if(correct && d>=w.due) w.due=nextCheckpoint(w.anchor,d);
       w.extra=false;w.paperDue=null;
       w.times=d===today?w.times+1:0;
-      w.retry=d===today&&!correct && w.times<3;
+      w.retry=d===today&&!correct && w.times<=3;
       w.last=e;w.lastDay=d;w.lastIndex=history.length;
       history.push(e);w.log.push(e);
     }
     const words=[...byKey.values()];
     const firstToday=withDay.get(today)||[];
-    const waiting=[],queue=[],future=[],fresh=[];
+    let waiting=[];
+    const queue=[],future=[],fresh=[],evening=[];
     for (const w of words) {
       if (w.familiar) {w.stable=false;w.hard=false;w.status='已标熟';continue;}
       w.stable=w.streak>=3 && addDays(w.firstDay,7)<=w.lastDay;
-      w.hard=w.score>=3 && !w.stable;
+      const latestMiss=[...w.miss].at(-1);
+      w.consecutive=!!latestMiss&&w.miss.has(addDays(latestMiss,-1))&&w.miss.has(addDays(latestMiss,-2));
+      w.hard=(w.score>=3||w.consecutive) && !w.stable;
       w.status=w.stable?'稳定掌握':w.hard?'反复遗忘':w.pool==='large'?'暂时掌握':!w.log.length&&!w.marks?'未学习':'尚未掌握';
       if (w.retry) {
-        const gap=history.length-1-w.lastIndex;
-        w.readyAt=w.last.at+120000;
-        if (gap>=3 || now>=w.readyAt) { w.priority=0;queue.push(w); }
+        retryDetails(w,history,today);
+        if (w.evening) evening.push(w);
+        if (w.evening?now>=w.readyAt:w.gap>=w.spacing) {w.priority=0;queue.push(w);}
         else waiting.push(w);
       } else if (w.extra || (w.due<=today && (!w.times || w.paperDue===today))) {
-        w.priority=w.extra?0:w.pool==='small'&&w.due<today?1:w.hard?2:w.log.length||w.marks?3:4;
+        w.priority=w.extra?0:!(w.log.length||w.marks)?4:w.due<today?1:w.hard?2:3;
         (w.priority===4?fresh:queue).push(w);
       } else if (!w.times && w.pool==='large') future.push(w);
     }
-    const compare=(a,b)=>a.priority-b.priority||cmp(a.due,b.due)||b.score-a.score||cmp(a.key,b.key);
+    const compare=(a,b)=>a.priority-b.priority||
+      (a.retry&&b.retry?a.last.at-b.last.at:0)||cmp(a.due,b.due)||b.score-a.score||
+      (a.priority===4?0:mix(a.key)-mix(b.key))||cmp(a.key,b.key);
     queue.sort(compare); fresh.sort(compare);
     // Keep today's new-word allowance stable as each review moves from the queue to history.
     const newDone=words.filter(w=>w.times && day(w.log[0].at)===today && !w.marks).length;
     // An answered word still waiting for its second attempt only counts once.
     const dueLoad=queue.filter(w=>!w.times&&!w.extra).length+firstToday.length-newDone;
-    const limit=dueLoad>=80?10:dueLoad>=40?25:60;
-    const newCount=Math.max(0,limit-newDone);
+    const plan=workload(dueLoad,withDay.get(addDays(today,-1))||[]);
+    const newCount=Math.max(0,plan.limit-newDone);
+    plan.newDone=newDone;
+    plan.newLeft=Math.min(newCount,fresh.length);
+    plan.attempts=words.reduce((sum,w)=>sum+w.times,0);
     const deferred=fresh.slice(newCount);
     queue.push(...fresh.slice(0,newCount));
     function mix(k){let h=9;for(const ch of today+k)h=Math.imul(h^ch.charCodeAt(0),16777619);return h>>>0;}
     future.sort((a,b)=>mix(a.key)-mix(b.key)||cmp(a.key,b.key));
-    waiting.sort((a,b)=>a.readyAt-b.readyAt);
+    waiting.sort((a,b)=>a.readyAt-b.readyAt||cmp(a.key,b.key));
+    if(!queue.length&&waiting.length&&waiting[0].readyAt<=now){
+      const released=waiting.shift(); released.priority=0; queue.push(released);
+    }
+    const wakeAt=waiting.find(w=>w.evening||!queue.length)?.readyAt;
+    const nextDay=retention(byKey,withDay,today);
     const stable=words.filter(w=>w.stable).length;
     const small=words.filter(w=>!w.familiar&&w.pool==='small').length;
     const familiar=words.filter(w=>w.familiar).length;
-    const hard=words.filter(w=>w.hard).sort((a,b)=>b.score-a.score||cmp(a.key,b.key));
+    const hard=words.filter(w=>w.hard).sort((a,b)=>Number(b.consecutive)-Number(a.consecutive)||b.score-a.score||cmp(a.key,b.key));
     const recall=fraction(firstToday.filter(e=>e.rating==='A').length,firstToday.length);
     const pendingKeys=new Set([...queue,...waiting].map(w=>w.key));
     const handledKeys=new Set([...firstToday.map(e=>e.key),...words.filter(w=>w.familiarDay===today).map(w=>w.key)]);
     const todayTotal=new Set([...pendingKeys,...handledKeys]).size;
     const progress={completed:todayTotal-pendingKeys.size,total:todayTotal,remaining:pendingKeys.size};
-    return {today,words,byKey,queue,waiting,future,deferred,history,firstToday,withDay,
+    return {today,words,byKey,queue,waiting,future,deferred,history,firstToday,withDay,plan,evening,wakeAt,nextDay,
       stable,small,large:words.length-small-familiar,familiar,familiarToday:words.filter(w=>w.familiarDay===today).length,familiarHistory,hard,recall,progress,total:words.length,pending:progress.remaining};
   }
   function summary(events,now=Date.now()){
@@ -259,7 +318,7 @@
       const date=addDays(s.today,i-29), first=s.withDay.get(date)||[];
       const fresh=first.filter(e=>s.byKey.get(e.key).log[0].id===e.id);
       const correct=first.filter(e=>e.rating==='A').length, newCorrect=fresh.filter(e=>e.rating==='A').length;
-      return {date,...fraction(correct,first.length),forgotten:first.filter(e=>e.rating==='D').length,
+      return {date,...fraction(correct,first.length),retention:retention(s.byKey,s.withDay,date),forgotten:first.filter(e=>e.rating==='D').length,
         new_words:fraction(newCorrect,fresh.length),old_words:fraction(correct-newCorrect,first.length-fresh.length)};
     });
     return {format:'shici-summary-v1',test_only:false,schedule_version:scheduleVersion,updated_at:new Date(now).toISOString(),
@@ -271,6 +330,7 @@
       first_recall_correct:s.recall.correct,first_recall_rate:s.recall.rate,
       forgotten_words:s.firstToday.filter(e=>e.rating==='D').map(e=>e.key),
       hesitant_words:s.firstToday.filter(e=>e.rating==='S').map(e=>e.key),
+      next_day_retention:s.nextDay,evening_pending:s.evening.length,review_plan:s.plan,
       remaining:s.pending,today_completed:s.progress.completed,today_total:s.progress.total,deferred_new:s.deferred.length,conversion:fraction(converted,wrong),
       due_tomorrow:s.words.filter(w=>!w.familiar&&w.due===addDays(s.today,1)).length,
       stubborn:s.hard.map(w=>({word:w.word,days:w.miss.size,last:[...w.miss].at(-1),score:w.score})),

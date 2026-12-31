@@ -211,3 +211,28 @@ body.review-centered .review-only:has(.prompt){padding-top:var(--review-lead,0px
 /* Reserve the same answer space before and after reveal; long definitions scroll inside it. */
 .review-answer-slot{width:100%;height:clamp(104px,18dvh,136px);flex:0 0 auto;overflow:auto;overscroll-behavior:contain;scrollbar-width:thin;scrollbar-gutter:stable both-edges}
 .review-answer-slot>.answer{padding-top:12px}
+
+/* Review pacing and independent recall. */
+.study-plan{margin-top:16px;padding-block:22px}
+.study-plan .muted{line-height:1.6;margin:10px 0 14px}
+.plan-link{display:flex;align-items:center;justify-content:space-between;gap:8px;min-height:48px;border-top:1px solid var(--line);font-size:14px}
+.plan-link b,.retained{color:var(--primary)}
+.plan-link b{text-align:right;font-variant-numeric:tabular-nums;font-weight:600}
+.drill-note{text-align:center;margin:18px auto;max-width:32em}
+.cue{margin:14px auto 0}
+.trend-switch{display:inline-flex;padding:4px;gap:4px;background:var(--faint);border:1px solid var(--line);border-radius:14px;max-width:100%}
+.trend-switch button{min-height:40px;padding:6px 14px;white-space:nowrap}
+.trend-switch .selected{background:var(--btn);color:var(--btn-text);border-color:transparent;border-radius:10px}
+.retained{font-size:20px;font-weight:700}
+.retention-panel p{overflow-wrap:anywhere}
+.retention-panel p:last-child{margin-bottom:0}
+.trend-switch+p{min-height:44px}
+@media(max-width:780px){
+  .study-plan{margin-top:12px;padding:18px 20px}
+  .study-plan .muted,.plan-link,.drill-note{font-size:13px}
+  .trend-switch button{padding-inline:10px;font-size:13px}
+}
+@media(max-width:365px){
+  .practice>.row{flex-wrap:wrap;row-gap:0}.practice .inline{gap:4px}
+  .study-plan{padding-inline:14px}.subhead b{margin-left:2px}
+}

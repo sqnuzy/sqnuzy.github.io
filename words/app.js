@@ -76,7 +76,7 @@
   }
   function apply(next) {
     state=next; s=C.build(next.rows);
-    if (s.queue[0]?.key!==openKey) openKey='';
+    if (currentWord()?.key!==openKey)openKey='';
     paint();status();
   }
   async function refresh() {
@@ -141,28 +141,140 @@
     return `<div class="empty">${art}<h2>${title}</h2><p>${desc}</p><div class="actions">${buttons}</div></div>`;
   }
   function answer(w) {
+    const assist=(w.hard||drillMode())&&showHints&&!w.hint;
     return `<div class="answer"><span class="muted">${escape(w.ipa)}</span><strong>${escape(w.meaning)}</strong>
       ${w.phrase?'<p>'+escape(w.phrase)+'</p>':''}
+      ${assist?'<p class="tip">回忆练习 · '+escape(cue(w))+'</p>':''}
       ${w.example&&(showExamples||view==='words')?'<blockquote>'+escape(w.example)+'<br><span>'+escape(w.translation)+'</span></blockquote>':''}
       ${['compare','hint'].filter(k=>w[k]&&(k!=='hint'||showHints||view==='words')).map(k=>'<p class="tip">'+labels[k]+' · '+escape(w[k])+'</p>').join('')}</div>`;
   }
+  // The hard-word deck is a separate, unscored self-test. It only keeps
+  // per-tab progress; ratings in the real schedule remain independent.
+  let drill=null, trendMode='first', revealedHint=false;
+  const mode=()=>view==='today'?location.hash.split('/')[1]||'':'';
+  const drillMode=()=>mode()==='hard';
+  const eveningMode=()=>mode()==='evening';
+  function readLocal(key,otherwise) {
+    try{return JSON.parse(sessionStorage.getItem('shici-'+key))??otherwise;}catch{return otherwise;}
+  }
+  function keepLocal(key,value){
+    try{sessionStorage.setItem('shici-'+key,JSON.stringify(value));}catch{}
+  }
+  function startDrill(deck) {
+    const list=deck.filter(w=>w.hard&&!w.familiar);
+    drill={date:s.today,keys:list.map(w=>w.key),index:0,missed:[]};
+    keepLocal('drill',drill);
+    revealedHint=false;openKey='';
+  }
+  function currentDrill() {
+    if(!drill)drill=readLocal('drill',null);
+    if(!drill||drill.date!==s.today||(!drill.keys.length&&s.hard.length))startDrill(s.hard);
+    while(drill.index<drill.keys.length){
+      const w=s.byKey.get(drill.keys[drill.index]);
+      if(w?.hard&&!w.familiar)return w;
+      drill.index++;
+    }
+    return null;
+  }
+  function currentWord() {
+    if(drillMode())return currentDrill();
+    const available=eveningMode()?s.queue.filter(w=>w.evening):s.queue;
+    return (openKey&&available.find(w=>w.key===openKey))||available[0];
+  }
+  const timeOf=at=>stamp(at).slice(-5);
+  function cue(w) {
+    const phrase=(w.phrase||'').split(/[\u3400-\u9fff；，。]/)[0].trim();
+    const parts=phrase.split(/([a-zA-Z']+)/);
+    let gap=false;
+    const blank=parts.map(part=>{
+      const key=C.keyOf(part);
+      if(key===w.key||key===w.key+'s'||key===w.key+'ed'||key===w.key+'d'){
+        gap=true; return '_____';
+      }
+      return part;
+    }).join('');
+    if(gap&&blank.replaceAll('_____','').trim())return '补全搭配 · '+blank;
+    return '拼写提示 · '+w.word.slice(0,1)+' ··· '+w.word.slice(-1)+'（'+w.word.length+' 个字符）';
+  }
+  function drillView() {
+    const w=currentDrill(), shown=w&&openKey===w.key;
+    const total=drill.keys.length, missed=drill.missed.length;
+    const note='专项自测不改复习日期，也不计入首次正确率。';
+    const title=header('考研英语二  /  独立练习','顽固词专项','<a class="minor" href="#today">返回今日复习 ↗</a>');
+    const again=drill.missed.filter(k=>s.byKey.get(k)?.hard);
+    let inner;
+    if(!w)inner=empty(total?'本轮练习完成':'暂无顽固词',total?'本轮还有 '+again.length+' 个词需要巩固。'+note:note,
+      (again.length?button('drill-missed','重练这 '+again.length+' 词','primary'):'')+
+      (s.hard.length?button('drill-all','再练全部',''):'')+'<a class="btn" href="#today">返回今日复习</a>');
+    else inner=`<div class="prompt">
+      <div class="review-meta"><span class="subtitle">${escape([...w.units].join(' · '))} · ${w.consecutive?'连续三天遗忘':'累计遗忘 '+w.miss.size+' 天'}</span>
+      ${button('sound',icon('audio'),'icon audio','aria-label="朗读单词"')}</div>
+      <div class="wordline">${button('reveal',escape(w.word),'word','aria-label="切换释义" aria-expanded="'+shown+'"')}</div>
+      <div class="pos">${escape(w.pos||'')}</div>
+      <div class="review-answer-slot" tabindex="0">${shown?answer(w):revealedHint?'<p class="muted">'+escape(cue(w))+'</p>':button('cue','给我一点提示','plain cue')}</div>
+      </div><div class="controls">${shown?button('drill-good','记住了 <kbd>A</kbd>','grade gA')+button('drill-again','还要练 <kbd>D</kbd>','grade gD'):button('reveal','查看释义 <kbd>W</kbd>','primary reveal')}</div>`;
+    return title+`<div class="review-only"><section class="panel practice">
+      <div class="row"><span class="subhead">本轮进度 <b>${drill.index} / ${total}</b></span><span class="tag">还要练 ${missed}</span></div>
+      <progress max="${total||1}" value="${drill.index}" aria-label="专项练习进度"></progress>${inner}</section>
+      <p class="drill-note muted">${note}</p></div>`;
+  }
+  let rest=readLocal('rest',{});
+  function atBreak(){
+    const n=s.plan.attempts;
+    return !mode()&&s.queue.length&&n>0&&n%s.plan.size===0&&
+      !(rest.date===s.today&&(rest.skip||rest.id===s.history.at(-1)?.id));
+  }
+  function timingNote(w) {
+    if(!w.retry)return w.hard?'顽固词':!w.log.length?'新词':'复习';
+    if(w.evening)return '晚间专项';
+    return w.gap>=w.spacing?'已隔 '+w.spacing+' 词':'间隔巩固';
+  }
+  function waitMessage(items){
+    const next=items[0];
+    if(!next)return '';
+    const minutes=Math.max(1,Math.ceil((next.readyAt-Date.now())/60000));
+    if(next.readyAt>=C.nextRollover(Date.now()))return '临近换日，剩余单词将进入下一学习日。';
+    return (next.evening?'晚间专项':'间隔巩固')+'将于北京时间 '+timeOf(next.readyAt)+' 开放，约 '+minutes+' 分钟后可以继续。';
+  }
+  function planView(){
+    const p=s.plan,r=s.nextDay, later=s.waiting.filter(w=>!w.evening);
+    const waiting=s.evening.filter(w=>w.readyAt>Date.now()), unlocked=s.evening.length-waiting.length;
+    const nextEvening=waiting.length?Math.min(...waiting.map(w=>w.readyAt)):null;
+    const lesson=s.queue.filter(w=>!w.evening).length;
+    const hardLink=s.hard.length?'<a class="plan-link" href="#today/hard"><span>顽固词专项</span><b>'+s.hard.length+' 词 ↗</b></a>':'';
+    const eveningLink=s.evening.length?`<a class="plan-link" href="#today/evening"><span>晚间专项</span><b>${unlocked?unlocked+' 词可练':s.evening.length+' 词 · '+(nextEvening>=C.nextRollover(Date.now())?'明日复习':timeOf(nextEvening)+' 开放')} ↗</b></a>`:'';
+    return `<section class="panel study-plan" aria-label="今日安排">
+      <div class="row"><h2>今日安排</h2><span class="tag">每组 ${p.size} 次作答</span></div>
+      <p class="muted">常规待练 ${lesson} 词 · 间隔等待 ${later.length} 词 · 晚间 ${s.evening.length} 词</p>
+      ${s.deferred.length||p.newDone||p.newLeft?'<p class="muted">普通新词今日上限 '+p.limit+' 词 · 待学 '+p.newLeft+' 词 · 暂缓 '+s.deferred.length+' 词</p>':''}
+      ${eveningLink}${hardLink}
+      <a class="plan-link" href="#stats/retention"><span>次日保持率</span><b>${r.n?percent(r.rate)+' · '+r.correct+'/'+r.n:r.total?'待复测 '+r.pending+' 词':'暂无样本'} ↗</b></a>
+    </section>`;
+  }
   function review() {
-    const w=s.queue[0], done=s.recall.n;
-    const {completed,total,remaining:left}=s.progress;
+    const evening=eveningMode(), w=currentWord(), done=s.recall.n;
+    const wait=evening?s.waiting.filter(v=>v.evening):s.waiting;
+    const hadEvening=v=>v?.times>=3&&v.log.slice(-v.times).slice(0,3).every(e=>e.rating!=='A');
+    const eveningDone=s.words.filter(v=>hadEvening(v)&&(v.times>=4||v.familiar)).length;
+    const rounds=evening?{completed:eveningDone,total:s.evening.length+eveningDone,remaining:s.evening.length}:s.progress;
+    const {completed,total,remaining:left}=rounds;
     const count=total?(completed+'/'+total):'尚未开始';
     const last=s.history.at(-1);
     const mark=s.familiarHistory.at(-1), undoMark=mark&&C.day(mark.at)===s.today&&s.byKey.get(mark.key)?.familiar&&(!last||mark.at>=last.at);
-    const undo=undoMark?button('undo-familiar','撤销标熟','plain','data-key="'+escape(mark.key)+'"'):last&&C.day(last.at)===s.today?button('undo',icon('undo')+'撤销','plain'):'';
+    const target=s.byKey.get(undoMark?mark.key:last?.key);
+    const canUndo=!evening||hadEvening(target)&&(undoMark?target.times===3:target.times===4);
+    const undo=!canUndo?'':undoMark?button('undo-familiar','撤销标熟','plain','data-key="'+escape(mark.key)+'"'):last&&C.day(last.at)===s.today?button('undo',icon('undo')+'撤销','plain'):'';
     let inner='';
     if(!s.total) inner=empty('从第一个生词开始','粘贴单词和释义，或从私有仓库取回已有进度。',button('import','导入生词','primary')+(request?button('sync','同步词库'):'<a class="btn" href="#settings">连接仓库</a>'));
-    else if(!w)inner=empty(s.waiting.length?'稍后再回忆':'今天的复习完成了',s.waiting.length?
-      '还有 '+s.waiting.length+' 个词待巩固，约 '+Math.max(1,Math.ceil((s.waiting[0].readyAt-Date.now())/1000))+' 秒后继续。':
+    else if(!w)inner=empty(wait.length?'稍后再回忆':evening?'当前没有晚间任务':'今天的复习完成了',
+      wait.length?waitMessage(wait):evening?'同一天连续三次未记住的词会进入晚间专项。':
       (s.deferred.length?'另有 '+s.deferred.length+' 个新词，可留到明天。':'今天已复习 '+done+' 个不同单词。'),
-      (s.future.length+s.deferred.length?button('extra','再练一组','primary'):'')+'<a href="#stats" class="btn">查看统计</a>');
+      (evening?'<a href="#today" class="btn">返回今日复习</a>':(s.future.length+s.deferred.length?button('extra','再练一组','primary'):'')+'<a href="#stats" class="btn">查看统计</a>'));
+    else if(atBreak())inner=empty('这一组完成了','已完成 '+s.plan.attempts+' 次作答，还有 '+s.queue.length+' 词可以继续。休息一下再开始下一组。',button('continue','开始下一组','primary')+button('continuous','今天连续练习','plain'));
     else {
       const shown=w.key===openKey;
       inner=`<div class="prompt">
-        <div class="review-meta"><div class="subtitle">${escape([...w.units].join(' · ')||'考研英语二')} · ${w.retry?'当日巩固':w.hard?'顽固词':!w.log.length?'新词':'复习'}</div>${button('familiar','标熟','familiar-action','data-key="'+escape(w.key)+'" aria-label="标熟，不再复习 '+escape(w.word)+'"')}</div>
+        <div class="review-meta"><div class="subtitle">${escape([...w.units].join(' · ')||'考研英语二')} · ${timingNote(w)}</div>${button('familiar','标熟','familiar-action','data-key="'+escape(w.key)+'" aria-label="标熟，不再复习 '+escape(w.word)+'"')}</div>
         <div class="wordline">${button('reveal',escape(w.word),'word','aria-label="切换释义 '+escape(w.word)+'" aria-expanded="'+shown+'"')}</div>
         <div class="pos">${escape(w.pos||'')}</div>
         <div class="review-answer-slot"${shown?' tabindex="0" aria-label="单词释义，可滚动查看完整内容"':''}>${shown?answer(w):'<p class="muted">先回忆中文释义，再核对答案</p>'}</div>
@@ -170,7 +282,7 @@
         <div class="controls">${shown?['A','S','D'].map(k=>button('rate',choices[k]+' <kbd>'+k+'</kbd>','grade g'+k,'data-rate="'+k+'"')).join(''):button('reveal','查看释义 <kbd>W</kbd>','primary reveal')}</div>`;
     }
     return `<section class="panel practice">
-      <div class="row"><span class="subhead">今日进度 <b>${count}</b></span><div class="inline">${undo}<span class="tag">待复习 ${left}</span></div></div>
+      <div class="row"><span class="subhead">${evening?'晚间进度':'今日进度'} <b>${count}</b></span><div class="inline">${undo}<span class="tag">待复习 ${left}</span></div></div>
       <progress max="${total||1}" value="${completed}" aria-label="今日复习及巩固完成进度"></progress>${inner}
     </section>`;
   }
@@ -187,8 +299,10 @@
       </section>`;
   }
   function today(){
-    return header('考研英语二  /  '+s.today.replaceAll('-','.'),'今日复习')+
-      '<div class="review-only">'+review()+overview()+'</div>';
+    if(drillMode())return drillView();
+    const evening=eveningMode();
+    return header('考研英语二  /  '+s.today.replaceAll('-','.'),evening?'晚间专项':'今日复习',evening?'<a href="#today" class="minor">返回今日复习 ↗</a>':'')+
+      '<div class="review-only">'+review()+(evening?'<p class="drill-note muted">每词只练一次，次日仍会独立复测。</p>':overview()+planView())+'</div>';
   }
   function unitOptions(){return [...new Set(s.words.flatMap(w=>[...w.units]))].sort((a,b)=>a.localeCompare(b,'zh',{numeric:true}));}
   function library() {
@@ -206,7 +320,7 @@
   function list(){
     const items=filtered();
     $('#listing').innerHTML=`<div class="row"><p class="muted">找到 ${items.length} 个词</p>
-      ${items.some(w=>!w.times&&!w.familiar)?button('practice','练习这组词','plain'):''}</div>`+
+      ${filter==='hard'&&items.length?button('drill-filtered','专项练习','primary'):items.some(w=>!w.times&&!w.familiar)?button('practice','练习这组词','plain'):''}</div>`+
       items.slice(0,limit).map(w=>`<details class="item"><summary><span><b>${escape(w.word)}</b> <small>${escape(w.pos)}</small></span><span class="tag">${w.status}</span></summary>
       ${answer(w)}<p>${escape([...w.sources,...w.units].join(' · '))}</p><p class="muted">${w.familiar?'已标熟 · 暂停复习':'下次 '+w.due} · 遗忘 ${w.miss.size} 天 · 纸质标记 ${w.marks} 次</p>
       <p class="muted">导入于 ${w.added} · 复习 ${w.log.length} 次${w.miss.size?' · 最近遗忘 '+[...w.miss].at(-1):''}</p>
@@ -215,8 +329,19 @@
       (items.length>limit?button('more','显示更多','plain'):'')+
       (!items.length?'<p class="blank">暂无符合条件的单词</p>':'');
   }
+  function retentionPanel(r) {
+    const value=x=>x.n?percent(x.rate)+'（'+x.correct+' / '+x.n+'）':'暂无复测';
+    return `<section class="panel pad retention-panel">
+      <h2>次日保持率</h2>
+      <p class="retained">${value(r)}</p>
+      <p class="muted">昨天首次没记住、最后一次答对的 ${r.total} 词中，今天首答正确 ${r.correct} 词，未测 ${r.pending} 词。</p>
+      <p>全部昨日错词 · ${value(r.all)}</p>
+      <p class="muted">模糊和忘了都算错词。只统计次日已作答的词，未测不算错。</p>
+    </section>`;
+  }
   function stats(){
     const info=C.summary(state.rows,Date.now()), r=info.conversion;
+    const retention=trendMode==='retention';
     const mastered=info.large+info.familiar, masteryRate=info.total?mastered/info.total:null;
     const part=(x,y)=>y?x+' / '+y+' 词':'暂无样本';
     const today=info.recent.at(-1), split=x=>percent(x.rate)+'（'+part(x.correct,x.n)+'）';
@@ -224,10 +349,14 @@
       ${tile(percent(masteryRate),'全词库当前掌握率',part(mastered,info.total))}
       ${tile(s.recall.n,'今日已复习','按单词去重')}${tile(percent(s.recall.rate),'首次正确率',part(s.recall.correct,s.recall.n))}
       ${tile(percent(info.stable_rate),'稳定掌握率',part(s.stable,s.total))}${tile(percent(r.rate),'错词转化率',part(r.correct,r.n))}
-      </div><div class="dashboard"><section class="panel pad"><h2>首次回忆正确率</h2>
-      <p class="muted">只计算每天第一次独立作答，右侧为答对词数 / 作答词数。</p>
-      ${info.recent.slice(-range).map(d=>`<div class="trend"><span>${d.date.slice(5).replace('-','/')}</span><progress max="1" value="${d.rate||0}"></progress><b>${percent(d.rate)}</b><small>${d.n?d.correct+' / '+d.n:'无样本'}</small></div>`).join('')}
-      </section><aside><section class="panel pad"><h2>今日首答</h2>
+      </div><div class="dashboard"><section class="panel pad">
+      <div class="trend-switch">${button('first-trend','首次正确率',retention?'plain':'selected','aria-pressed="'+!retention+'"')}${button('retention-trend','次日保持率',retention?'selected':'plain','aria-pressed="'+retention+'"')}</div>
+      <p class="muted">${retention?'按复测日展示。前一天答错后改对，次日第一次还能答对的比例。':'只计算每天第一次独立作答，右侧为答对词数 / 作答词数。'}</p>
+      ${info.recent.slice(-range).map(d=>{
+        const m=retention?d.retention:d;
+        return `<div class="trend"><span>${d.date.slice(5).replace('-','/')}</span><progress max="1" value="${m.rate||0}" aria-label="${d.date} ${retention?'次日保持率':'首次正确率'}"></progress><b>${percent(m.rate)}</b><small>${m.n?m.correct+' / '+m.n:m.total?'未复测':'无样本'}</small></div>`;
+      }).join('')}
+      </section><aside>${retentionPanel(info.next_day_retention)}<section class="panel pad"><h2>今日首答</h2>
       <p>新词正确 ${split(today.new_words)}</p><p>旧词正确 ${split(today.old_words)}</p>
       <p class="muted">忘了 ${today.forgotten} 词 · 模糊 ${info.hesitant_words.length} 词</p>
       </section><section class="panel pad"><h2>记忆分布</h2>
@@ -237,7 +366,7 @@
       <p>明日到期 <b>${info.due_tomorrow}</b> 词</p></section>
       <section class="panel pad"><h2>顽固词 · ${s.hard.length}</h2>
       <p class="muted">${escape(s.hard.slice(0,8).map(w=>w.word).join('、')||'累计多个复习日遗忘的单词会出现在这里。')}</p>
-      <a href="#words/hard" class="minor">查看专项 ↗</a></section></aside></div>
+      <div class="actions">${s.hard.length?'<a href="#today/hard" class="btn primary">开始专项</a>':''}<a href="#words/hard" class="minor">查看词表 ↗</a></div></section></aside></div>
       <section class="panel pad units"><h2>单元掌握情况</h2>
       ${info.units.length?[...info.units].sort((a,b)=>a.unit.localeCompare(b.unit,'zh',{numeric:true})).map(u=>'<div class="row"><b>'+escape(u.unit)+'</b><span>稳定 '+u.stable+' / '+u.total+' 词 · 小池 '+u.small+' · 熟词 '+u.familiar+'</span></div>').join(''):'<p class="muted">导入单词时可以指定红宝书单元。</p>'}</section>`;
   }
@@ -262,7 +391,12 @@
     </section><section class="panel pad"><h2>复习方式</h2>
     <label class="inline"><input type="checkbox" id="examples" ${showExamples?'checked':''}> 显示例句和译文</label>
     <label class="inline"><input type="checkbox" id="hints" ${showHints?'checked':''}> 显示助记</label>
-    <p>先回忆，再点单词或按 W 展开。A 记得，S 模糊，D 忘了。</p><p class="muted">标熟的词进入独立熟词池，暂停每日复习；可随时移回。标熟不计入首次正确率。模糊和忘了都会回到小池，继续进入每日复习。以原学习日（遗忘后重新起算）安排第 1、3、7、15、30、60 天复习。隔 3 次其他作答或 2 分钟后再练，常规复习每天每词至多 3 次。</p>
+    <p>先回忆，再点单词或按 W 展开。A 记得，S 模糊，D 忘了。</p><p class="muted">标熟的词进入独立熟词池，暂停每日复习；可随时移回。标熟不计入首次正确率。模糊和忘了都会回到小池，继续进入每日复习。以原学习日（遗忘后重新起算）安排第 1、3、7、15、30、60 天复习。</p>
+    <h2>错词与分组</h2>
+    <p class="muted">首次模糊或忘记后，隔 15 个不同的词再练。第二次隔 30 个。余下词数不足时，分别等到 10 或 20 分钟后再练。</p>
+    <p class="muted">第三次仍未记住，进入 19:00 后的晚间专项，至少间隔 20 分钟。晚间每词一次，次日照常复测。</p>
+    <p class="muted">到期词全部保留，优先复习逾期词和顽固词。按复习量及昨日首答表现，每组 20、25 或 30 次。复习量达到 120 词时暂停自动加入普通新词，纸质错词照常到期。</p>
+    <p class="muted">连续三天遗忘或遗忘分达到 3 分，进入顽固词专项。这里的自测独立进行，不改变复习记录。</p>
     <a href="/study/#cet4" class="minor">查看原四级词书 ↗</a></section></aside></div>`;
   }
   // Position the word itself, not the whole card, in the visible phone/tablet viewport.
@@ -322,13 +456,13 @@
     const previousAnswerShown=$('.review-answer-slot .answer')!==null;
     if(!keepForm&&!keepQuery) page.innerHTML=({today,words:library,stats,settings})[view]();
     status();
-    const positionKey=view==='today'&&s.queue[0]?s.queue[0].key:'';
+    const positionKey=view==='today'&&$('.review-only .word')?currentWord()?.key||'':'';
     if(positionKey&&reviewCentered())centerReviewWord(positionKey!==reviewPositionKey,previousScroll);
     if(positionKey===reviewPositionKey&&previousAnswerShown&&$('.review-answer-slot .answer'))$('.review-answer-slot').scrollTop=previousAnswerScroll;
     reviewPositionKey=positionKey;
     if(view==='words')list();
     let due=C.nextRollover(Date.now());
-    if(s.waiting.length)due=Math.min(due,s.waiting[0].readyAt);
+    if(s.wakeAt)due=Math.min(due,s.wakeAt);
     wake=setTimeout(()=>{
       if(C.day()!==currentDay) {currentDay=C.day();openKey='';schedule(800);}
       s=C.build(state.rows);paint();
@@ -401,16 +535,29 @@
   async function command(act,b) {
     if(act==='close'){modal.close();return;}
     if(!ready||saving||advanceTime())return;
-    const w=s.queue[0];
+    const w=currentWord();
     switch(act){
+      case 'first-trend':case 'retention-trend':trendMode=act==='first-trend'?'first':'retention';paint();break;
+      case 'continue':case 'continuous':
+        rest={date:s.today,skip:act==='continuous',id:s.history.at(-1)?.id};
+        keepLocal('rest',rest);paint();break;
+      case 'cue':revealedHint=true;paint();break;
+      case 'drill-filtered':startDrill(filtered());location.hash='today/hard';break;
+      case 'drill-all':startDrill(s.hard);paint();break;
+      case 'drill-missed':startDrill(drill.missed.map(key=>s.byKey.get(key)).filter(Boolean));paint();break;
+      case 'drill-good':case 'drill-again':
+        if(!drillMode()||!w||openKey!==w.key)return;
+        if(act==='drill-again')drill.missed.push(w.key);
+        drill.index++;keepLocal('drill',drill);openKey='';revealedHint=false;paint();break;
       case 'pick-unit':showUnitPicker();break;
       case 'choose-unit':unit=b.dataset.unit;limit=60;modal.close();paint();break;
       case 'import':showImport();break;
-      case 'reveal':if(w){openKey=openKey?'':w.key;paint();if(openKey&&!reviewCentered()) $('.controls')?.scrollIntoView({block:'nearest'});}break;
+      case 'reveal':if(w&&(!atBreak()||mode())){openKey=openKey?'':w.key;paint();if(openKey&&!reviewCentered()) $('.controls')?.scrollIntoView({block:'nearest'});}break;
       case 'rate':{
         if(!w||openKey!==w.key)return;
+        if(drillMode()||atBreak())return;
         const prev=w.last?.id;
-        await write([C.action('review',w.key,{rating:b.dataset.rate})],'',next=>next.byKey.get(w.key)?.last?.id===prev);
+        await write([C.action('review',w.key,{rating:b.dataset.rate})],'',next=>next.queue.some(x=>x.key===w.key&&x.last?.id===prev));
         if(!reviewCentered()&&$('.practice'))$('.practice').scrollIntoView({block:'nearest'});
         break;
       }
@@ -497,10 +644,12 @@
     if(!['W','A','S','D'].includes(k))return;
     e.preventDefault();
     if(k==='W')command('reveal').catch(fail);
+    else if(openKey&&drillMode())command(k==='A'?'drill-good':'drill-again').catch(fail);
     else if(openKey)command('rate',{dataset:{rate:k}}).catch(fail);
   });
   window.addEventListener('hashchange',()=>{
-    if(modal.open)modal.close();query=unit=openKey='';limit=60;reviewPositionKey='';paint();if(view!=='today'||!reviewCentered()||!$('.review-only .word'))window.scrollTo(0,0);
+    if(modal.open)modal.close();query=unit=openKey='';revealedHint=false;limit=60;
+    trendMode=location.hash==='#stats/retention'?'retention':'first';reviewPositionKey='';paint();if(view!=='today'||!reviewCentered()||!$('.review-only .word'))window.scrollTo(0,0);
   });
   window.addEventListener('offline',status);
   window.addEventListener('online',()=>{status();schedule(600);});
@@ -533,6 +682,7 @@
         error='本机自动连接凭据无法恢复，请在设置中重新连接';
       }
     }
+    trendMode=location.hash==='#stats/retention'?'retention':'first';
     ready=true;apply(snapshot);
     if(request)schedule(800);
     if('serviceWorker' in navigator && window.isSecureContext)

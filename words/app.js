@@ -28,7 +28,7 @@
     <path d="M182 68C166 95 163 113 166 131m-1-16q1-27 33-28-7 24-33 28m2-20q-22-10-16-27 17 7 16 27" fill="#659b71" stroke="#245846" stroke-width="2"/>
     <path d="M43 18v18m-9-9h18m136-14v14m-7-7h14M20 96v10m-5-5h10" stroke="#d59b44" stroke-width="3" stroke-linecap="round"/></svg>`;
   const button=(act,label,cls='',extra='')=>`<button class="${cls}" data-do="${act}" ${extra}>${label}</button>`;
-  let state={rows:[],info:{count:0},pending:false}, s=C.build([]), view='today', openKey='', filter='all',unit='',query='',limit=60;
+  let state={rows:[],info:{count:0},pending:false}, s=C.build([]), view='today', openKey='', filter='large',unit='',query='',limit=60;
   let ready=false, saving=false, active=false, syncTimer, retry=0, retryAt=0, error='', savedKey=false, messageTimer;
   let request=null, persistent=false, connecting=false, memo=new Map(), wake, lastAuto=0, batchStart=0, currentDay=s.today;
   const channel=typeof BroadcastChannel==='function'?new BroadcastChannel('shici-v1'):null;
@@ -148,8 +148,8 @@
   }
   function review() {
     const w=s.queue[0], done=s.recall.n;
-    const total=done+s.queue.filter(x=>!x.times).length+s.waiting.filter(x=>!x.times).length;
-    const left=s.pending, count=total?(done+'/'+total):'尚未开始';
+    const {completed,total,remaining:left}=s.progress;
+    const count=total?(completed+'/'+total):'尚未开始';
     const last=s.history.at(-1);
     const mark=s.familiarHistory.at(-1), undoMark=mark&&C.day(mark.at)===s.today&&s.byKey.get(mark.key)?.familiar&&(!last||mark.at>=last.at);
     const undo=undoMark?button('undo-familiar','撤销标熟','plain','data-key="'+escape(mark.key)+'"'):last&&C.day(last.at)===s.today?button('undo',icon('undo')+'撤销','plain'):'';
@@ -171,7 +171,7 @@
     }
     return `<section class="panel practice">
       <div class="row"><span class="subhead">今日进度 <b>${count}</b></span><div class="inline">${undo}<span class="tag">待复习 ${left}</span></div></div>
-      <progress max="${total||1}" value="${done}" aria-label="首轮复习进度"></progress>${inner}
+      <progress max="${total||1}" value="${completed}" aria-label="今日复习及巩固完成进度"></progress>${inner}
     </section>`;
   }
   const tile=(n,label,sub)=>`<div><span>${label}</span><strong>${n}</strong><small>${sub}</small></div>`;
@@ -192,7 +192,7 @@
   }
   function unitOptions(){return [...new Set(s.words.flatMap(w=>[...w.units]))].sort((a,b)=>a.localeCompare(b,'zh',{numeric:true}));}
   function library() {
-    const tabs=[['all','全部'],['small','小池子'],['large','大池子'],['familiar','熟词池 '+s.familiar],['hard','顽固词'],['stable','稳定掌握']];
+    const tabs=[['large','大池子'],['familiar','熟词池 '+s.familiar],['hard','顽固词']];
     return header('考研英语二  /  '+s.total+' 词','单词池',button('export','导出备份','plain'))+
       `<section class="panel pad"><div class="filters">${tabs.map(([k,label])=>'<a href="#words/'+k+'" class="'+(k===filter?'on':'')+'">'+label+'</a>').join('')}</div>
         <div class="search"><input type="search" id="query" autocomplete="off" placeholder="搜索英文或中文释义" aria-label="搜索" value="${escape(query)}">
@@ -200,7 +200,7 @@
         <div id="listing"></div></section>`;
   }
   function filtered(){
-    return s.words.filter(w=>(filter==='all'||(filter==='familiar'?w.familiar:!w.familiar&&(filter===w.pool||w[filter])))&&(!unit||w.units.has(unit))&&
+    return s.words.filter(w=>(filter==='familiar'?w.familiar:!w.familiar&&(filter==='hard'?w.hard:w.pool==='large'))&&(!unit||w.units.has(unit))&&
       (w.key+' '+w.meaning.toLowerCase()).includes(C.keyOf(query))).sort((a,b)=>b.score-a.score||a.key.localeCompare(b.key));
   }
   function list(){
@@ -262,7 +262,7 @@
     </section><section class="panel pad"><h2>复习方式</h2>
     <label class="inline"><input type="checkbox" id="examples" ${showExamples?'checked':''}> 显示例句和译文</label>
     <label class="inline"><input type="checkbox" id="hints" ${showHints?'checked':''}> 显示助记</label>
-    <p>先回忆，再点单词或按 W 展开。A 记得，S 模糊，D 忘了。</p><p class="muted">标熟的词进入独立熟词池，暂停每日复习；可随时移回。标熟不计入首次正确率。模糊和忘了都会回到小池。隔 3 次其他作答或 2 分钟后再练，常规复习每天每词至多 3 次。</p>
+    <p>先回忆，再点单词或按 W 展开。A 记得，S 模糊，D 忘了。</p><p class="muted">标熟的词进入独立熟词池，暂停每日复习；可随时移回。标熟不计入首次正确率。模糊和忘了都会回到小池，继续进入每日复习。以原学习日（遗忘后重新起算）安排第 1、3、7、15、30、60 天复习。隔 3 次其他作答或 2 分钟后再练，常规复习每天每词至多 3 次。</p>
     <a href="/study/#cet4" class="minor">查看原四级词书 ↗</a></section></aside></div>`;
   }
   // Position the word itself, not the whole card, in the visible phone/tablet viewport.
@@ -312,7 +312,7 @@
     clearTimeout(wake);
     const route=location.hash.slice(1).split('/');
     view=['today','words','stats','settings'].includes(route[0])?route[0]:'today';
-    filter=['small','large','hard','stable','familiar'].includes(route[1])?route[1]:'all';
+    filter=['large','hard','familiar'].includes(route[1])?route[1]:'large';
     document.querySelectorAll('nav a').forEach(a=>a.dataset.view===view?a.setAttribute('aria-current','page'):a.removeAttribute('aria-current'));
     const keepForm=view==='settings'&&$('#connect')&&!request&&!!$('#pat')===!savedKey;
     const keepQuery=view==='words'&&$('#query')===document.activeElement;

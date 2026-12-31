@@ -165,7 +165,7 @@
         <div class="review-meta"><div class="subtitle">${escape([...w.units].join(' · ')||'考研英语二')} · ${w.retry?'当日巩固':w.hard?'顽固词':!w.log.length?'新词':'复习'}</div>${button('familiar','标熟','familiar-action','data-key="'+escape(w.key)+'" aria-label="标熟，不再复习 '+escape(w.word)+'"')}</div>
         <div class="wordline">${button('reveal',escape(w.word),'word','aria-label="切换释义 '+escape(w.word)+'" aria-expanded="'+shown+'"')}</div>
         <div class="pos">${escape(w.pos||'')}</div>
-        ${shown?answer(w):'<p class="muted">先回忆中文释义，再核对答案</p>'}
+        <div class="review-answer-slot"${shown?' tabindex="0" aria-label="单词释义，可滚动查看完整内容"':''}>${shown?answer(w):'<p class="muted">先回忆中文释义，再核对答案</p>'}</div>
         </div>
         <div class="controls">${shown?['A','S','D'].map(k=>button('rate',choices[k]+' <kbd>'+k+'</kbd>','grade g'+k,'data-rate="'+k+'"')).join(''):button('reveal','查看释义 <kbd>W</kbd>','primary reveal')}</div>`;
     }
@@ -318,10 +318,13 @@
     const keepQuery=view==='words'&&$('#query')===document.activeElement;
     document.body.classList.toggle('review-centered',reviewCentered());
     const previousScroll=window.scrollY;
+    const previousAnswerScroll=$('.review-answer-slot')?.scrollTop||0;
+    const previousAnswerShown=$('.review-answer-slot .answer')!==null;
     if(!keepForm&&!keepQuery) page.innerHTML=({today,words:library,stats,settings})[view]();
     status();
-    const positionKey=view==='today'&&s.queue[0]?s.queue[0].key+'|'+(openKey?'shown':'hidden'):'';
+    const positionKey=view==='today'&&s.queue[0]?s.queue[0].key:'';
     if(positionKey&&reviewCentered())centerReviewWord(positionKey!==reviewPositionKey,previousScroll);
+    if(positionKey===reviewPositionKey&&previousAnswerShown&&$('.review-answer-slot .answer'))$('.review-answer-slot').scrollTop=previousAnswerScroll;
     reviewPositionKey=positionKey;
     if(view==='words')list();
     let due=C.nextRollover(Date.now());

@@ -217,9 +217,11 @@
   }
   function stats(){
     const info=C.summary(state.rows,Date.now()), r=info.conversion;
+    const mastered=info.large+info.familiar, masteryRate=info.total?mastered/info.total:null;
     const part=(x,y)=>y?x+' / '+y+' 词':'暂无样本';
     const today=info.recent.at(-1), split=x=>percent(x.rate)+'（'+part(x.correct,x.n)+'）';
     return header('考研英语二  /  近 '+range+' 天','学习统计',button('range',range===7?'近 30 天':'近 7 天','plain'))+`<div class="panel statgrid">
+      ${tile(percent(masteryRate),'全词库当前掌握率',part(mastered,info.total))}
       ${tile(s.recall.n,'今日已复习','按单词去重')}${tile(percent(s.recall.rate),'首次正确率',part(s.recall.correct,s.recall.n))}
       ${tile(percent(info.stable_rate),'稳定掌握率',part(s.stable,s.total))}${tile(percent(r.rate),'错词转化率',part(r.correct,r.n))}
       </div><div class="dashboard"><section class="panel pad"><h2>首次回忆正确率</h2>
@@ -229,7 +231,8 @@
       <p>新词正确 ${split(today.new_words)}</p><p>旧词正确 ${split(today.old_words)}</p>
       <p class="muted">忘了 ${today.forgotten} 词 · 模糊 ${info.hesitant_words.length} 词</p>
       </section><section class="panel pad"><h2>记忆分布</h2>
-      <p>稳定掌握 <b>${s.stable}</b> · 暂时掌握 <b>${info.temporary}</b> · 已标熟 <b>${s.familiar}</b></p>
+      <p>稳定掌握 <b>${s.stable}</b> · 暂时掌握 <b>${info.temporary}</b> · 已标熟 <b>${s.familiar}</b> · 尚未掌握 <b>${s.small}</b></p>
+      <p class="muted">当前掌握率 =（稳定掌握 + 暂时掌握 + 已标熟）÷ 全部词库。忘了或模糊的词回到小池，当前掌握率随复习调整；不代表长期记忆。</p>
       <p class="muted">稳定掌握要求至少连续 3 个复习日首答正确，且跨度不少于 7 天。</p>
       <p>明日到期 <b>${info.due_tomorrow}</b> 词</p></section>
       <section class="panel pad"><h2>顽固词 · ${s.hard.length}</h2>

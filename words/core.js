@@ -5,6 +5,11 @@
   'use strict';
   const {reviewDay:day, addDays, nextRollover} = calendar;
   const intervals=[1,3,7,15,30,60];
+  const scheduleVersion='paper-calendar-v2';
+  // Checkpoints are offsets from the original learning/relearning date, not cumulative delays.
+  function nextCheckpoint(anchor, reviewed) {
+    return intervals.map(gap=>addDays(anchor,gap)).find(d=>d>reviewed)||addDays(reviewed,60);
+  }
   const fields=['pos','meaning','ipa','phrase','example','translation','compare','hint'];
   // Reserved v1 undo targets are ignored by older clients. No existing score
   // is undone, and all devices can still merge the same version-1 event log.
@@ -127,7 +132,7 @@
       for(const x of list){
         const initial=addDays(learned,x.unit-a.unit);
         const next=intervals.map(gap=>addDays(initial,gap)).find(d=>d>=imported)||imported;
-        due.set(x.e.id,next);
+        due.set(x.e.id,{anchor:intervals.some(gap=>addDays(initial,gap)>=imported)?initial:imported,due:next});
       }
     }
     return due;
@@ -143,7 +148,7 @@
       if (!w) {
         if (e.type!=='add'&&e.type!=='edit') throw Error('复习记录缺少单词，请先恢复完整备份');
         w={key:e.key,word:e.word,added:d,units:new Set(),sources:new Set(),paper:new Map(),
-          pool:'small',step:-1,due:d,streak:0,firstDay:null,first:new Map(),miss:new Set(),
+          pool:'small',anchor:d,due:d,streak:0,firstDay:null,first:new Map(),miss:new Set(),
           log:[],marks:0,times:0,retry:false,extra:false,score:0,familiar:false,familiarDay:null};
         byKey.set(e.key,w);
       }
@@ -151,7 +156,7 @@
         w.familiar=e.target===familiarOn;
         w.familiarDay=w.familiar?d:null;
         w.retry=false;w.extra=false;
-        if (!w.familiar) { w.due=d;w.paperDue=null;w.extra=d===today; }
+        if (!w.familiar) { w.anchor=d;w.due=d;w.paperDue=null;w.extra=d===today;w.streak=0; }
         familiarHistory.push(e);
         continue;
       }
@@ -164,7 +169,8 @@
         const old=w.paper.get(e.paper)||0;
         if (e.marks>old) {
           w.marks+=e.marks-old; w.paper.set(e.paper,e.marks);w.familiar=false;w.familiarDay=null;
-          w.pool='small';w.streak=0;w.step=-1;w.due=paperDates.get(e.id)||d;w.paperDue=w.due;
+          const calendar=paperDates.get(e.id);
+          w.pool='small';w.streak=0;w.anchor=calendar?.anchor||d;w.due=calendar?.due||d;w.paperDue=w.due;
         }
         continue;
       }
@@ -176,17 +182,18 @@
         withDay.get(d).push(e);
         if (correct) {
           if (!w.streak) w.firstDay=d;
-          w.streak++; w.step=Math.min(w.step+1,intervals.length-1);
+          w.streak++;
           if (w.streak>=3) w.score=Math.max(0,w.score-1);
         }
       }
       if (!correct) {
         w.familiar=false;w.familiarDay=null;
-        w.streak=0; w.step=-1;
+        w.streak=0; w.anchor=d;w.due=addDays(d,intervals[0]);
         if (e.rating==='D'&&!w.miss.has(d)) {w.miss.add(d);w.score++;}
       }
       w.pool=correct?'large':'small';
-      w.due=addDays(d,intervals[Math.max(w.step,0)]);
+      // An early extra review, or a same-day successful retry, must not postpone the existing checkpoint.
+      if(correct && d>=w.due) w.due=nextCheckpoint(w.anchor,d);
       w.extra=false;w.paperDue=null;
       w.times=d===today?w.times+1:0;
       w.retry=d===today&&!correct && w.times<3;
@@ -229,8 +236,12 @@
     const familiar=words.filter(w=>w.familiar).length;
     const hard=words.filter(w=>w.hard).sort((a,b)=>b.score-a.score||cmp(a.key,b.key));
     const recall=fraction(firstToday.filter(e=>e.rating==='A').length,firstToday.length);
+    const pendingKeys=new Set([...queue,...waiting].map(w=>w.key));
+    const handledKeys=new Set([...firstToday.map(e=>e.key),...words.filter(w=>w.familiarDay===today).map(w=>w.key)]);
+    const todayTotal=new Set([...pendingKeys,...handledKeys]).size;
+    const progress={completed:todayTotal-pendingKeys.size,total:todayTotal,remaining:pendingKeys.size};
     return {today,words,byKey,queue,waiting,future,deferred,history,firstToday,withDay,
-      stable,small,large:words.length-small-familiar,familiar,familiarToday:words.filter(w=>w.familiarDay===today).length,familiarHistory,hard,recall,total:words.length,pending:queue.length+waiting.length};
+      stable,small,large:words.length-small-familiar,familiar,familiarToday:words.filter(w=>w.familiarDay===today).length,familiarHistory,hard,recall,progress,total:words.length,pending:progress.remaining};
   }
   function summary(events,now=Date.now()){
     const s=build(events,now), units=new Map();
@@ -251,7 +262,7 @@
       return {date,...fraction(correct,first.length),forgotten:first.filter(e=>e.rating==='D').length,
         new_words:fraction(newCorrect,fresh.length),old_words:fraction(correct-newCorrect,first.length-fresh.length)};
     });
-    return {format:'shici-summary-v1',test_only:false,updated_at:new Date(now).toISOString(),
+    return {format:'shici-summary-v1',test_only:false,schedule_version:scheduleVersion,updated_at:new Date(now).toISOString(),
       study_day:s.today,timezone:'Asia/Shanghai 05:00',event_count:events.length,
       total:s.total,studied:s.words.filter(w=>w.log.length).length,small:s.small,large:s.large,familiar:s.familiar,today_marked_familiar:s.familiarToday,
       stable:s.stable,stable_rate:fraction(s.stable,s.total).rate,temporary:s.large-s.stable,
@@ -260,11 +271,11 @@
       first_recall_correct:s.recall.correct,first_recall_rate:s.recall.rate,
       forgotten_words:s.firstToday.filter(e=>e.rating==='D').map(e=>e.key),
       hesitant_words:s.firstToday.filter(e=>e.rating==='S').map(e=>e.key),
-      remaining:s.pending,deferred_new:s.deferred.length,conversion:fraction(converted,wrong),
+      remaining:s.pending,today_completed:s.progress.completed,today_total:s.progress.total,deferred_new:s.deferred.length,conversion:fraction(converted,wrong),
       due_tomorrow:s.words.filter(w=>!w.familiar&&w.due===addDays(s.today,1)).length,
       stubborn:s.hard.map(w=>({word:w.word,days:w.miss.size,last:[...w.miss].at(-1),score:w.score})),
       units:[...units.values()],recent};
   }
-  return {fields,day,addDays,nextRollover,parse,additions,action,familiarAction,merge,encode,decode,build,summary,keyOf};
+  return {fields,scheduleVersion,day,addDays,nextRollover,parse,additions,action,familiarAction,merge,encode,decode,build,summary,keyOf};
 });
 

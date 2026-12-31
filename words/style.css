@@ -206,3 +206,8 @@ body.review-centered .review-only:has(.prompt){padding-top:var(--review-lead,0px
 .review-meta{display:flex;align-items:center;justify-content:center;gap:12px;max-width:100%}
 .familiar-action{color:var(--primary);background:var(--light);font-size:13px;min-height:44px;padding:6px 12px;border-color:transparent;white-space:nowrap}
 .review-meta .subtitle{overflow-wrap:anywhere;min-width:0}
+
+
+/* Reserve the same answer space before and after reveal; long definitions scroll inside it. */
+.review-answer-slot{width:100%;height:clamp(104px,18dvh,136px);flex:0 0 auto;overflow:auto;overscroll-behavior:contain;scrollbar-width:thin;scrollbar-gutter:stable both-edges}
+.review-answer-slot>.answer{padding-top:12px}

@@ -218,12 +218,6 @@
       <progress max="${total||1}" value="${drill.index}" aria-label="专项练习进度"></progress>${inner}</section>
       <p class="drill-note muted">${note}</p></div>`;
   }
-  let rest=readLocal('rest',{});
-  function atBreak(){
-    const n=s.plan.attempts;
-    return !mode()&&s.queue.length&&n>0&&n%s.plan.size===0&&
-      !(rest.date===s.today&&(rest.skip||rest.id===s.history.at(-1)?.id));
-  }
   function timingNote(w) {
     if(!w.retry)return w.hard?'顽固词':!w.log.length?'新词':'复习';
     if(w.evening)return '晚间专项';
@@ -244,7 +238,7 @@
     const hardLink=s.hard.length?'<a class="plan-link" href="#today/hard"><span>顽固词专项</span><b>'+s.hard.length+' 词 ↗</b></a>':'';
     const eveningLink=s.evening.length?`<a class="plan-link" href="#today/evening"><span>晚间专项</span><b>${unlocked?unlocked+' 词可练':s.evening.length+' 词 · '+(nextEvening>=C.nextRollover(Date.now())?'明日复习':timeOf(nextEvening)+' 开放')} ↗</b></a>`:'';
     return `<section class="panel study-plan" aria-label="今日安排">
-      <div class="row"><h2>今日安排</h2><span class="tag">每组 ${p.size} 次作答</span></div>
+      <div class="row"><h2>今日安排</h2></div>
       <p class="muted">常规待练 ${lesson} 词 · 间隔等待 ${later.length} 词 · 晚间 ${s.evening.length} 词</p>
       ${s.deferred.length||p.newDone||p.newLeft?'<p class="muted">普通新词今日上限 '+p.limit+' 词 · 待学 '+p.newLeft+' 词 · 暂缓 '+s.deferred.length+' 词</p>':''}
       ${eveningLink}${hardLink}
@@ -270,7 +264,6 @@
       wait.length?waitMessage(wait):evening?'同一天连续三次未记住的词会进入晚间专项。':
       (s.deferred.length?'另有 '+s.deferred.length+' 个新词，可留到明天。':'今天已复习 '+done+' 个不同单词。'),
       (evening?'<a href="#today" class="btn">返回今日复习</a>':(s.future.length+s.deferred.length?button('extra','再练一组','primary'):'')+'<a href="#stats" class="btn">查看统计</a>'));
-    else if(atBreak())inner=empty('这一组完成了','已完成 '+s.plan.attempts+' 次作答，还有 '+s.queue.length+' 词可以继续。休息一下再开始下一组。',button('continue','开始下一组','primary')+button('continuous','今天连续练习','plain'));
     else {
       const shown=w.key===openKey;
       inner=`<div class="prompt">
@@ -538,9 +531,6 @@
     const w=currentWord();
     switch(act){
       case 'first-trend':case 'retention-trend':trendMode=act==='first-trend'?'first':'retention';paint();break;
-      case 'continue':case 'continuous':
-        rest={date:s.today,skip:act==='continuous',id:s.history.at(-1)?.id};
-        keepLocal('rest',rest);paint();break;
       case 'cue':revealedHint=true;paint();break;
       case 'drill-filtered':startDrill(filtered());location.hash='today/hard';break;
       case 'drill-all':startDrill(s.hard);paint();break;
@@ -552,10 +542,10 @@
       case 'pick-unit':showUnitPicker();break;
       case 'choose-unit':unit=b.dataset.unit;limit=60;modal.close();paint();break;
       case 'import':showImport();break;
-      case 'reveal':if(w&&(!atBreak()||mode())){openKey=openKey?'':w.key;paint();if(openKey&&!reviewCentered()) $('.controls')?.scrollIntoView({block:'nearest'});}break;
+      case 'reveal':if(w){openKey=openKey?'':w.key;paint();if(openKey&&!reviewCentered()) $('.controls')?.scrollIntoView({block:'nearest'});}break;
       case 'rate':{
         if(!w||openKey!==w.key)return;
-        if(drillMode()||atBreak())return;
+        if(drillMode())return;
         const prev=w.last?.id;
         await write([C.action('review',w.key,{rating:b.dataset.rate})],'',next=>next.queue.some(x=>x.key===w.key&&x.last?.id===prev));
         if(!reviewCentered()&&$('.practice'))$('.practice').scrollIntoView({block:'nearest'});

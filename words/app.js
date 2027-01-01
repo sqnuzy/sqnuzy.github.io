@@ -181,7 +181,6 @@
     const available=eveningMode()?s.queue.filter(w=>w.evening):s.queue;
     return (openKey&&available.find(w=>w.key===openKey))||available[0];
   }
-  const timeOf=at=>stamp(at).slice(-5);
   function cue(w) {
     const phrase=(w.phrase||'').split(/[\u3400-\u9fff；，。]/)[0].trim();
     const parts=phrase.split(/([a-zA-Z']+)/);
@@ -220,34 +219,11 @@
   }
   function timingNote(w) {
     if(!w.retry)return w.hard?'顽固词':!w.log.length?'新词':'复习';
-    if(w.evening)return '晚间专项';
+    if(w.evening)return '重点巩固';
     return w.gap>=w.spacing?'已隔 '+w.spacing+' 词':'间隔巩固';
-  }
-  function waitMessage(items){
-    const next=items[0];
-    if(!next)return '';
-    const minutes=Math.max(1,Math.ceil((next.readyAt-Date.now())/60000));
-    if(next.readyAt>=C.nextRollover(Date.now()))return '临近换日，剩余单词将进入下一学习日。';
-    return (next.evening?'晚间专项':'间隔巩固')+'将于北京时间 '+timeOf(next.readyAt)+' 开放，约 '+minutes+' 分钟后可以继续。';
-  }
-  function planView(){
-    const p=s.plan,r=s.nextDay, later=s.waiting.filter(w=>!w.evening);
-    const waiting=s.evening.filter(w=>w.readyAt>Date.now()), unlocked=s.evening.length-waiting.length;
-    const nextEvening=waiting.length?Math.min(...waiting.map(w=>w.readyAt)):null;
-    const lesson=s.queue.filter(w=>!w.evening).length;
-    const hardLink=s.hard.length?'<a class="plan-link" href="#today/hard"><span>顽固词专项</span><b>'+s.hard.length+' 词 ↗</b></a>':'';
-    const eveningLink=s.evening.length?`<a class="plan-link" href="#today/evening"><span>晚间专项</span><b>${unlocked?unlocked+' 词可练':s.evening.length+' 词 · '+(nextEvening>=C.nextRollover(Date.now())?'明日复习':timeOf(nextEvening)+' 开放')} ↗</b></a>`:'';
-    return `<section class="panel study-plan" aria-label="今日安排">
-      <div class="row"><h2>今日安排</h2></div>
-      <p class="muted">常规待练 ${lesson} 词 · 间隔等待 ${later.length} 词 · 晚间 ${s.evening.length} 词</p>
-      ${s.deferred.length||p.newDone||p.newLeft?'<p class="muted">普通新词今日上限 '+p.limit+' 词 · 待学 '+p.newLeft+' 词 · 暂缓 '+s.deferred.length+' 词</p>':''}
-      ${eveningLink}${hardLink}
-      <a class="plan-link" href="#stats/retention"><span>次日保持率</span><b>${r.n?percent(r.rate)+' · '+r.correct+'/'+r.n:r.total?'待复测 '+r.pending+' 词':'暂无样本'} ↗</b></a>
-    </section>`;
   }
   function review() {
     const evening=eveningMode(), w=currentWord(), done=s.recall.n;
-    const wait=evening?s.waiting.filter(v=>v.evening):s.waiting;
     const hadEvening=v=>v?.times>=3&&v.log.slice(-v.times).slice(0,3).every(e=>e.rating!=='A');
     const eveningDone=s.words.filter(v=>hadEvening(v)&&(v.times>=4||v.familiar)).length;
     const rounds=evening?{completed:eveningDone,total:s.evening.length+eveningDone,remaining:s.evening.length}:s.progress;
@@ -260,8 +236,8 @@
     const undo=!canUndo?'':undoMark?button('undo-familiar','撤销标熟','plain','data-key="'+escape(mark.key)+'"'):last&&C.day(last.at)===s.today?button('undo',icon('undo')+'撤销','plain'):'';
     let inner='';
     if(!s.total) inner=empty('从第一个生词开始','粘贴单词和释义，或从私有仓库取回已有进度。',button('import','导入生词','primary')+(request?button('sync','同步词库'):'<a class="btn" href="#settings">连接仓库</a>'));
-    else if(!w)inner=empty(wait.length?'稍后再回忆':evening?'当前没有晚间任务':'今天的复习完成了',
-      wait.length?waitMessage(wait):evening?'同一天连续三次未记住的词会进入晚间专项。':
+    else if(!w)inner=empty(evening?'当前没有重点巩固任务':'今天的复习完成了',
+      evening?'同一天连续三次未记住的词会进入重点巩固，可以随时练习。':
       (s.deferred.length?'另有 '+s.deferred.length+' 个新词，可留到明天。':'今天已复习 '+done+' 个不同单词。'),
       (evening?'<a href="#today" class="btn">返回今日复习</a>':(s.future.length+s.deferred.length?button('extra','再练一组','primary'):'')+'<a href="#stats" class="btn">查看统计</a>'));
     else {
@@ -275,7 +251,7 @@
         <div class="controls">${shown?['A','S','D'].map(k=>button('rate',choices[k]+' <kbd>'+k+'</kbd>','grade g'+k,'data-rate="'+k+'"')).join(''):button('reveal','查看释义 <kbd>W</kbd>','primary reveal')}</div>`;
     }
     return `<section class="panel practice">
-      <div class="row"><span class="subhead">${evening?'晚间进度':'今日进度'} <b>${count}</b></span><div class="inline">${undo}<span class="tag">待复习 ${left}</span></div></div>
+      <div class="row"><span class="subhead">${evening?'巩固进度':'今日进度'} <b>${count}</b></span><div class="inline">${undo}<span class="tag">待复习 ${left}</span></div></div>
       <progress max="${total||1}" value="${completed}" aria-label="今日复习及巩固完成进度"></progress>${inner}
     </section>`;
   }
@@ -294,8 +270,8 @@
   function today(){
     if(drillMode())return drillView();
     const evening=eveningMode();
-    return header('考研英语二  /  '+s.today.replaceAll('-','.'),evening?'晚间专项':'今日复习',evening?'<a href="#today" class="minor">返回今日复习 ↗</a>':'')+
-      '<div class="review-only">'+review()+(evening?'<p class="drill-note muted">每词只练一次，次日仍会独立复测。</p>':overview()+planView())+'</div>';
+    return header('考研英语二  /  '+s.today.replaceAll('-','.'),evening?'重点巩固':'今日复习',evening?'<a href="#today" class="minor">返回今日复习 ↗</a>':'')+
+      '<div class="review-only">'+review()+(evening?'<p class="drill-note muted">每词只练一次，次日仍会独立复测。</p>':overview())+'</div>';
   }
   function unitOptions(){return [...new Set(s.words.flatMap(w=>[...w.units]))].sort((a,b)=>a.localeCompare(b,'zh',{numeric:true}));}
   function library() {
@@ -385,10 +361,10 @@
     <label class="inline"><input type="checkbox" id="examples" ${showExamples?'checked':''}> 显示例句和译文</label>
     <label class="inline"><input type="checkbox" id="hints" ${showHints?'checked':''}> 显示助记</label>
     <p>先回忆，再点单词或按 W 展开。A 记得，S 模糊，D 忘了。</p><p class="muted">标熟的词进入独立熟词池，暂停每日复习；可随时移回。标熟不计入首次正确率。模糊和忘了都会回到小池，继续进入每日复习。以原学习日（遗忘后重新起算）安排第 1、3、7、15、30、60 天复习。</p>
-    <h2>错词与分组</h2>
-    <p class="muted">首次模糊或忘记后，隔 15 个不同的词再练。第二次隔 30 个。余下词数不足时，分别等到 10 或 20 分钟后再练。</p>
-    <p class="muted">第三次仍未记住，进入 19:00 后的晚间专项，至少间隔 20 分钟。晚间每词一次，次日照常复测。</p>
-    <p class="muted">到期词全部保留，优先复习逾期词和顽固词。按复习量及昨日首答表现，每组 20、25 或 30 次。复习量达到 120 词时暂停自动加入普通新词，纸质错词照常到期。</p>
+    <h2>错词巩固</h2>
+    <p class="muted">首次模糊或忘记后，尽量隔 15 个不同的词再练。第二次尽量隔 30 个。余下词数不足时直接继续，不用等待。</p>
+    <p class="muted">第三次仍未记住，排到普通复习之后再巩固一次，随时可练；次日照常复测。</p>
+    <p class="muted">到期词全部保留，优先复习逾期词和顽固词。复习量达到 120 词时暂停自动加入普通新词，纸质错词照常到期。</p>
     <p class="muted">连续三天遗忘或遗忘分达到 3 分，进入顽固词专项。这里的自测独立进行，不改变复习记录。</p>
     <a href="/study/#cet4" class="minor">查看原四级词书 ↗</a></section></aside></div>`;
   }

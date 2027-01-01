@@ -160,9 +160,9 @@
     const cap=due>=120?0:due>=80?10:due>=40?25:60;
     return {due,size,weak,limit:weak?Math.min(cap,10):cap};
   }
-  // First two misses use distinct intervening words. Time only unlocks a
-  // short tail with no other cards. Third miss is a single evening recall.
-  function retryDetails(w,history,today) {
+  // Prefer distinct intervening words, never a clock lock.
+  // A third miss gets one final recall after the ordinary queue.
+  function retryDetails(w,history) {
     w.evening=w.times===3;
     w.spacing=w.evening?0:w.times===1?15:30;
     const intervening=new Set();
@@ -170,8 +170,7 @@
       if(history[i].key!==w.key)intervening.add(history[i].key);
     }
     w.gap=intervening.size;
-    w.readyAt=w.last.at+(w.times===1?10:20)*60000;
-    if(w.evening) w.readyAt=Math.max(w.readyAt,Date.parse(today+'T19:00:00+08:00'));
+    // Queue order supplies the gap; no wall-clock waiting.
   }
   function build(events,now=Date.now()) {
     const today=day(now);
@@ -194,7 +193,7 @@
         w.retry=false;w.extra=false;
         if (!w.familiar) {
           if (w.lastDay===d&&w.last.rating!=='A') {
-            // Undoing a "familiar" tap must not bypass a spacing or evening wait.
+            // Undoing a "familiar" tap restores the same retry stage.
             w.retry=d===today&&w.times<=3;
           } else {
             w.anchor=d;w.due=d;w.paperDue=null;w.extra=d===today;w.streak=0;
@@ -258,9 +257,9 @@
       w.hard=(w.score>=3||w.consecutive) && !w.stable;
       w.status=w.stable?'稳定掌握':w.hard?'反复遗忘':w.pool==='large'?'暂时掌握':!w.log.length&&!w.marks?'未学习':'尚未掌握';
       if (w.retry) {
-        retryDetails(w,history,today);
-        if (w.evening) evening.push(w);
-        if (w.evening?now>=w.readyAt:w.gap>=w.spacing) {w.priority=0;queue.push(w);}
+        retryDetails(w,history);
+        if (w.evening) {w.priority=5;evening.push(w);}
+        else if (w.gap>=w.spacing) {w.priority=0;queue.push(w);}
         else waiting.push(w);
       } else if (w.extra || (w.due<=today && (!w.times || w.paperDue===today))) {
         w.priority=w.extra?0:!(w.log.length||w.marks)?4:w.due<today?1:w.hard?2:3;
@@ -284,11 +283,16 @@
     queue.push(...fresh.slice(0,newCount));
     function mix(k){let h=9;for(const ch of today+k)h=Math.imul(h^ch.charCodeAt(0),16777619);return h>>>0;}
     future.sort((a,b)=>mix(a.key)-mix(b.key)||cmp(a.key,b.key));
-    waiting.sort((a,b)=>a.readyAt-b.readyAt||cmp(a.key,b.key));
-    if(!queue.length&&waiting.length&&waiting[0].readyAt<=now){
+    // Final recalls are always available, but ordinary review comes first.
+    evening.sort(compare);
+    queue.push(...evening);
+    // If nothing else remains, let the learner finish the short tail now.
+    // Oldest first keeps other failed words between repeat attempts when possible.
+    waiting.sort((a,b)=>a.last.at-b.last.at||cmp(a.key,b.key));
+    if(!queue.length&&waiting.length){
       const released=waiting.shift(); released.priority=0; queue.push(released);
     }
-    const wakeAt=waiting.find(w=>w.evening||!queue.length)?.readyAt;
+    const wakeAt=undefined;
     const nextDay=retention(byKey,withDay,today);
     const stable=words.filter(w=>w.stable).length;
     const small=words.filter(w=>!w.familiar&&w.pool==='small').length;

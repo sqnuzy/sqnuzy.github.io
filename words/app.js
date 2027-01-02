@@ -373,8 +373,8 @@
   // Recompute the actual space beneath the card instead of estimating its height.
   const reviewTouch=window.matchMedia('(max-width:1100px), (any-pointer:coarse)');
   function reviewCentered(){return reviewTouch.matches||navigator.maxTouchPoints>0;}
-  let reviewPositionKey='',reviewFrame=0,reviewCenter=null;
-  function centerReviewWord(move,restoreY) {
+  let reviewPositionKey='';
+  function centerReviewWord() {
     const enabled=reviewCentered();
     document.body.classList.toggle('review-centered',enabled);
     const region=$('.review-only'),word=region?.querySelector('.word');
@@ -393,24 +393,8 @@
     // body bottom includes its reserved space for the fixed navigation.
     const tail=Math.max(0,Math.ceil(target+document.documentElement.clientHeight-bottom)+2);
     region.style.setProperty('--review-tail',tail+'px');
-    reviewCenter=center;
-    if(move)window.scrollTo({top:target,behavior:'instant'});
-    else if(Number.isFinite(restoreY)&&Math.abs(window.scrollY-restoreY)>1)window.scrollTo({top:restoreY,behavior:'instant'});
+    window.scrollTo({top:target,behavior:'instant'});
   }
-  function recenterReview() {
-    cancelAnimationFrame(reviewFrame);
-    reviewFrame=requestAnimationFrame(()=>{
-      document.body.classList.toggle('review-centered',reviewCentered());
-      const word=$('.review-only .word');
-      if(!word||view!=='today')return;
-      const r=word.getBoundingClientRect();
-      // If the learner is deliberately reading a long revealed answer, don't fight their scroll.
-      const near=reviewCenter===null||Math.abs(r.top+r.height/2-reviewCenter)<60;
-      centerReviewWord(near);
-    });
-  }
-  window.addEventListener('resize',recenterReview);
-  window.visualViewport?.addEventListener('resize',recenterReview);
   function paint(){
     if(!ready)return;
     clearTimeout(wake);
@@ -422,12 +406,25 @@
     const keepQuery=view==='words'&&$('#query')===document.activeElement;
     document.body.classList.toggle('review-centered',reviewCentered());
     const previousScroll=window.scrollY;
+    const previousRegion=$('.review-only');
+    const previousLead=previousRegion?.style.getPropertyValue('--review-lead')||'0px';
+    const previousTail=previousRegion?.style.getPropertyValue('--review-tail')||'0px';
     const previousAnswerScroll=$('.review-answer-slot')?.scrollTop||0;
     const previousAnswerShown=$('.review-answer-slot .answer')!==null;
     if(!keepForm&&!keepQuery) page.innerHTML=({today,words:library,stats,settings})[view]();
     status();
     const positionKey=view==='today'&&$('.review-only .word')?currentWord()?.key||'':'';
-    if(positionKey&&reviewCentered())centerReviewWord(positionKey!==reviewPositionKey,previousScroll);
+    if(positionKey&&reviewCentered()) {
+      // Center only when entering a review session, not on each word or answer.
+      if(!reviewPositionKey)centerReviewWord();
+      else {
+        const region=$('.review-only');
+        region.style.setProperty('--review-lead',previousLead);
+        region.style.setProperty('--review-tail',previousTail);
+        // Keep the user's current scroll position if rebuilding the DOM moved it.
+        if(Math.abs(window.scrollY-previousScroll)>1)window.scrollTo({top:previousScroll,behavior:'instant'});
+      }
+    }
     if(positionKey===reviewPositionKey&&previousAnswerShown&&$('.review-answer-slot .answer'))$('.review-answer-slot').scrollTop=previousAnswerScroll;
     reviewPositionKey=positionKey;
     if(view==='words')list();

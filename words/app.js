@@ -250,9 +250,10 @@
         </div>
         <div class="controls">${shown?['A','S','D'].map(k=>button('rate',choices[k]+' <kbd>'+k+'</kbd>','grade g'+k,'data-rate="'+k+'"')).join(''):button('reveal','查看释义 <kbd>W</kbd>','primary reveal')}</div>`;
     }
+    const reminder=!evening&&s.evening.length?`<p class="evening-reminder"><a class="minor" href="#today/evening">晚间巩固 ${s.evening.length} 词 · 建议晚间再背，随时可练 ↗</a></p>`:'';
     return `<section class="panel practice">
       <div class="row"><span class="subhead">${evening?'巩固进度':'今日进度'} <b>${count}</b></span><div class="inline">${undo}<span class="tag">待复习 ${left}</span></div></div>
-      <progress max="${total||1}" value="${completed}" aria-label="今日复习及巩固完成进度"></progress>${inner}
+      <progress max="${total||1}" value="${completed}" aria-label="今日复习及巩固完成进度"></progress>${reminder}${inner}
     </section>`;
   }
   const tile=(n,label,sub)=>`<div><span>${label}</span><strong>${n}</strong><small>${sub}</small></div>`;

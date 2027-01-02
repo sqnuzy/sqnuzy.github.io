@@ -1,6 +1,6 @@
 'use strict';
 // Scope only /words/. Cache a complete version, never API responses or credentials.
-const version='shici-shell-20270102-15';
+const version='shici-shell-20270102-16';
 const paths=['/words/','/words/index.html','/words/style.css','/words/core.js','/words/sync.js',
   '/words/store.js','/words/app.js','/js/vocabulary-core.js','/words/mark.svg','/words/manifest.webmanifest',
   '/words/icon-192.png','/words/icon-512.png','/words/maskable-512.png'];
